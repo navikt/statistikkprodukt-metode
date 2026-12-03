@@ -232,7 +232,7 @@ def format_validation_error(error: dict[str, Any]) -> str:
     message = str(error.get("msg", ""))
     if message.startswith("Value error, "):
         message = message.removeprefix("Value error, ")
-    if not message or not any(character in message for character in "æøåÆØÅ"):
+    if not message:
         return f"Ugyldig verdi for feltet {location}."
     return f"{location}: {message}"
 

@@ -25,6 +25,18 @@ class ConfigError(ValueError):
 _IDENTIFIER = re.compile(r"^[A-Za-z][A-Za-z0-9_$#]{0,127}$")
 
 
+_SUBJECT_CODE_TO_SUBJECT_AREA_MAPPING = {
+    "AM": "Arbeidsmarked",
+    "SF": "Sykefravær",
+    "AU": "Arbeidsavklaringspenger og uføretrygd",
+    "FA": "Familie",
+    "OT": "Oppfølging og tiltak",
+    "PE": "Pensjon",
+    "SB": "Saksbehandling",
+    "GA": "Flere statistikkområder",
+}
+
+
 class IncrementalMode(StrEnum):
     LEGG_TIL_NYE_PERIODER = "legg_til_nye_perioder"
     OVERSKRIV_EKSISTERENDE_PERIODER = "overskriv_eksisterende_perioder"
@@ -194,18 +206,6 @@ class Kontakt(StrictModel):
     telefonnummer: str | None = Field(
         default=None, description="Kontaktpunktets telefonnummer som tekst."
     )
-
-
-_SUBJECT_CODE_TO_SUBJECT_AREA_MAPPING = {
-    "AM": "Arbeidsmarked",
-    "SF": "Sykefravær",
-    "AU": "Arbeidsavklaringspenger og uføretrygd",
-    "FA": "Familie",
-    "OT": "Oppfølging og tiltak",
-    "PE": "Pensjon",
-    "SB": "Saksbehandling",
-    "GA": "Flere statistikkområder",
-}
 
 
 class TableStatistikkbank(StrictModel):
@@ -531,9 +531,9 @@ class Aggregate(StrictModel):
             else:
                 raise ConfigError(f"formula '{formula}' er ugyldig. Forventet en av '*+/:)', men fikk: {token!r}.")
         if parentheses:
-            raise ConfigError(f"formula '{formula}' er ugyldig. Ubalanserte parenteser i uttrykket: {expression!r}.")
+            raise ConfigError(f"formula '{formula}' er ugyldig. Ubalanserte parenteser i uttrykket..")
         if expect_column:
-            raise ConfigError(f"formula '{formula}' er ugyldig. Uttrykket kan ikke slutte med en '*+/:': {expression!r}.")
+            raise ConfigError(f"formula '{formula}' er ugyldig. Uttrykket kan ikke slutte med en '*+/:'.")
         return self
 
 
