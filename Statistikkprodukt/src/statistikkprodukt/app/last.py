@@ -179,6 +179,72 @@ def _process_aggregate(
         full_relast: bool = False,
         dry_run: bool,
 ) -> LasteResultat:
+    """Lagrer ett aggregat i én transaksjon, deretter oppdateres kommentarer.
+
+    Tilkoblingen må ikke ha andre ucommittede endringer.
+    """
+    connection = transfer.connection if transfer.target == StorageOption.DB and not dry_run else None
+    try:
+        resultat = _load_aggregate(
+            configuration, aggregate, config_directory, transfer,
+            selected_periods=selected_periods, full_relast=full_relast, dry_run=dry_run,
+        )
+        if connection is not None:
+            assert resultat.metadata is not None
+            connection.commit()
+    except BaseException:
+        if connection is not None:
+            try:
+                connection.rollback()
+            except BaseException:
+                LOGGER.exception("Kunne ikke rulle tilbake aggregatet %s.", aggregate.tabell)
+                transfer.connection = None
+                try:
+                    connection.close()
+                except BaseException:
+                    LOGGER.exception("Kunne ikke lukke databasetilkoblingen etter feil.")
+        raise
+
+    # Oracle-kommentarer er DDL og må kjøres etter datatransaksjonen.
+    if connection is not None:
+        try:
+            _write_database_comments(
+                connection, configuration.connection.schema_name, aggregate, resultat.metadata,
+            )
+        except Exception as exc:
+            raise RuntimeError(
+                f"Data for aggregatet {aggregate.tabell} er allerede lagret og committet, "
+                "men kommentarene kunne ikke oppdateres fullstendig. "
+                "Dataene kan ikke rulles tilbake."
+            ) from exc
+
+    LOGGER.info(
+        ("%(id)s: Lastet "
+         "%(antall_perioder)d perioder, "
+         "%(antall_rader)d rader, "
+         "%(antall_prikket)d prikket, "
+         "derav %(antall_primaerprikket)d primærprikket."),
+        {
+            "id": aggregate.id,
+            "antall_perioder": len(resultat.perioder),
+            "antall_rader": resultat.antall_rader,
+            "antall_primaerprikket": resultat.antall_primaerprikket,
+            "antall_prikket": resultat.antall_prikket,
+        },
+    )
+    return resultat
+
+
+def _load_aggregate(
+        configuration: Configuration,
+        aggregate: Aggregate,
+        config_directory: Path,
+        transfer: Transfer,
+        *,
+        selected_periods: list[str] | None = None,
+        full_relast: bool = False,
+        dry_run: bool,
+) -> LasteResultat:
     """Leser, prikker og lagrer ett småaggregat, og returnerer hva som ble gjort."""
     LOGGER.debug(
         "Aggregat %s: id=%s, inkrementell strategi=%s, prikking=%s, særskilt=%s.",
@@ -268,21 +334,6 @@ def _process_aggregate(
         antall_prikket=int(kontroll["suppressed"].sum()),
         metadata=None,
     )
-    LOGGER.info(
-        ("%(id)s: Lastet "
-         "%(antall_perioder)d perioder, "
-         "%(antall_rader)d rader, "
-         "%(antall_prikket)d prikket, "
-         "derav %(antall_primaerprikket)d primærprikket."),
-        {
-            "id": aggregate.id,
-            "antall_perioder": len(perioder),
-            "antall_rader": resultat.antall_rader,
-            "antall_primaerprikket": resultat.antall_primaerprikket,
-            "antall_prikket": resultat.antall_prikket,
-        }
-    )
-
     metadata = _write_output(
         configuration,
         aggregate,
@@ -529,7 +580,7 @@ def _write_database(
         full_relast: bool = False,
         dry_run: bool,
 ) -> TableMetadata | None:
-    """Skriver prepub- og kontrolltabellen til Oracle."""
+    """Skriver data og metadata til Oracle i kallers transaksjon."""
     schema = configuration.connection.schema_name
     connection = transfer.connection
     results = [
@@ -580,19 +631,21 @@ def _write_database(
             dry_run=dry_run,
         )
 
-    for table_name, frame in results:
-        if not dry_run:
-            assert metadata is not None
-            LOGGER.info("Oppdaterer kommentarer for %s.", table_name)
-            if table_name == aggregate.kontroll_tabell:
-                oracle.write_kontroll_comments(
-                    connection, schema, table_name, aggregate, metadata
-                )
-            else:
-                oracle.write_comments(connection, schema, table_name, metadata)
-
     if not dry_run:
         assert metadata is not None
         LOGGER.info("Oppdaterer metadatatabellen %s.", aggregate.meta_tabell)
         oracle.write_metadata_table(connection, schema, aggregate, metadata)
     return metadata
+
+
+def _write_database_comments(
+        connection: oracledb.Connection,
+        schema: str,
+        aggregate: Aggregate,
+        metadata: TableMetadata,
+) -> None:
+    """Oppdaterer Oracle-kommentarer etter at aggregatdata er committet."""
+    LOGGER.info("Oppdaterer kommentarer for %s.", aggregate.prepub_tabell)
+    oracle.write_comments(connection, schema, aggregate.prepub_tabell, metadata)
+    LOGGER.info("Oppdaterer kommentarer for %s.", aggregate.kontroll_tabell)
+    oracle.write_kontroll_comments(connection, schema, aggregate.kontroll_tabell, aggregate, metadata)

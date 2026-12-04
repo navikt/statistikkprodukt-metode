@@ -308,7 +308,7 @@ def write_result(
         full_relast: bool = False,
         dry_run: bool = False,
 ) -> None:
-    """Skriver aggregatresultatet til tabellen table_name transaksjonelt."""
+    """Skriver aggregatresultatet; kaller må committe eller rulle tilbake."""
     if frame.empty and not full_relast:
         LOGGER.info("Ingen rader for %s; databasen endres ikke.", table_name)
         return
@@ -341,23 +341,15 @@ def write_result(
             f"Periodekolonnen {aggregate.periodisering.kolonne} mangler i resultatet."
         )
 
-    try:
-        with connection.cursor() as cursor:
-            if full_relast:
-                LOGGER.debug("Sletter alle eksisterende rader i %s.", qualified_table_name)
-                execute_sql(cursor, f"DELETE FROM {qualified_table_name}")
-            else:
-                _delete_incremental_if_overwrite(cursor, qualified_table_name, frame, period_column)
+    with connection.cursor() as cursor:
+        if full_relast:
+            LOGGER.debug("Sletter alle eksisterende rader i %s.", qualified_table_name)
+            execute_sql(cursor, f"DELETE FROM {qualified_table_name}")
+        else:
+            _delete_incremental_if_overwrite(cursor, qualified_table_name, frame, period_column)
 
-            LOGGER.debug("Skriver %d rader til %s (periodekolonne=%s).", len(frame), qualified_table_name, period_column)
-            _insert_rows(cursor, qualified_table_name, frame)
-
-        connection.commit()
-        LOGGER.debug("Committet skriving til %s.", qualified_table_name)
-    except Exception:
-        LOGGER.debug("Feil ved skriving til %s; ruller tilbake.", qualified_table_name)
-        connection.rollback()
-        raise
+        LOGGER.debug("Skriver %d rader til %s (periodekolonne=%s).", len(frame), qualified_table_name, period_column)
+        _insert_rows(cursor, qualified_table_name, frame)
 
 
 def _delete_incremental_if_overwrite(cursor: Any, table: str,

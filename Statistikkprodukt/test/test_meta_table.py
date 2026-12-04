@@ -208,7 +208,7 @@ def test_last_updated_skips_timestamp_query_when_prepub_table_is_missing():
     )
 
 
-def test_write_replaces_metadata_transactionally():
+def test_write_replaces_metadata_in_callers_transaction():
     aggregate = aggregate_with_metadata()
     metadata = resolved_metadata(aggregate)
     last_updated = datetime(2026, 11, 24, 13, 45, 12)
@@ -229,11 +229,11 @@ def test_write_replaces_metadata_transactionally():
     assert [call[0] for call in cursor.method_calls] == [
         "execute", "fetchone", "execute", "fetchone", "execute", "executemany",
     ]
-    connection.commit.assert_called_once()
+    connection.commit.assert_not_called()
     connection.rollback.assert_not_called()
 
 
-def test_failed_insert_rolls_back_delete():
+def test_failed_metadata_insert_leaves_rollback_to_caller():
     aggregate = aggregate_with_metadata()
     connection = MagicMock()
     cursor = connection.cursor.return_value.__enter__.return_value
@@ -241,7 +241,7 @@ def test_failed_insert_rolls_back_delete():
     cursor.executemany.side_effect = ValueError("Innsetting feilet")
     with pytest.raises(ValueError, match="Innsetting feilet"):
         write_metadata_table(connection, "TEST", aggregate, resolved_metadata(aggregate))
-    connection.rollback.assert_called_once()
+    connection.rollback.assert_not_called()
     connection.commit.assert_not_called()
 
 

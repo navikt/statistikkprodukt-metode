@@ -247,7 +247,7 @@ def write_metadata_table(
         aggregate: Aggregate,
         metadata: TableMetadata,
 ) -> None:
-    """Overskriver hele {tabell}_meta med gjeldende metadata i én transaksjon."""
+    """Overskriver {tabell}_meta; kaller må committe eller rulle tilbake."""
 
     table = f"{validate_identifier(schema)}.{validate_identifier(aggregate.meta_tabell)}"
     aggregate_last_updated = read_aggregate_last_updated(connection, schema, aggregate)
@@ -263,11 +263,8 @@ def write_metadata_table(
             executemany_sql(
                 cursor, f"INSERT INTO {table} ({names}) VALUES ({binds})", rows
             )
-
-        connection.commit()
     except Exception as exc:
-        LOGGER.debug("Feil ved skriving av %s; ruller tilbake: %r.", table, exc)
-        connection.rollback()
+        LOGGER.debug("Feil ved skriving av %s: %r.", table, exc)
         if (
                 isinstance(exc, oracledb.DatabaseError)
                 and exc.args
