@@ -276,7 +276,7 @@ def _resolve_config_from_terminal(config_key: str) -> str:
             f"Kan ikke lese referansen for {config_key}: "
             "'terminal://' kan bare brukes når standard input er en terminal."
         )
-    value = getpass.getpass(f"Tast inn verdien for {config_key}: ")
+    value = getpass.getpass(f"Tast inn verdien for {config_key}: ", echo_char="*")
     if not value:
         raise ConfigError(
             f"Kan ikke lese referansen for {config_key}: "

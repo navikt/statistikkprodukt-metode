@@ -883,7 +883,7 @@ def test_resolve_terminal_reference(monkeypatch):
     monkeypatch.setattr(loader.getpass, "getpass", getpass)
 
     assert resolve_config("password", "terminal://", password=True) == "secret"
-    getpass.assert_called_once_with("Tast inn verdien for password: ")
+    getpass.assert_called_once_with("Tast inn verdien for password: ", echo_char="*")
 
 
 def test_resolve_terminal_reference_requires_tty(monkeypatch):
