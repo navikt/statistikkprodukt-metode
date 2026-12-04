@@ -81,6 +81,8 @@ def read_query(
 ) -> pd.DataFrame:
     """Kjører aggregatspørringen og returnerer resultatet."""
     sql = sql.strip().removesuffix(";").rstrip()
+
+    # Hvis periods_to_load er gitt, begrenser vi spørringen til de spesifiserte periodene.
     parameters = []
     if periods_to_load is not None:
         period = validate_identifier(aggregate.periodisering.kolonne)
@@ -103,9 +105,21 @@ def read_query(
         rows = cursor.fetchall()
 
     frame = pd.DataFrame(rows, columns=columns)
+    LOGGER.debug("Spørringen for %s ga %d rader med kolonnene %s.", aggregate.tabell, len(frame), columns)
+
+    # Variabler og periodekolonne skal ikke inneholde NULL-verdier i resultatet.
+    for column in (
+        aggregate.periodisering.kolonne,
+        *(variable.kolonne for variable in aggregate.variabler),
+    ):
+        if frame[column].isna().any():
+            raise ValueError(
+                f"Variablen {column} inneholder NULL-verdier i resultatet fra SQL-spørringen."
+            )
+
     for period in frame[aggregate.periodisering.kolonne].unique():
         validate_period(period)
-    LOGGER.debug("Spørringen for %s ga %d rader med kolonnene %s.", aggregate.tabell, len(frame), columns)
+
     return frame
 
 

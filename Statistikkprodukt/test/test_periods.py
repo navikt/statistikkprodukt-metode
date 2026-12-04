@@ -453,11 +453,40 @@ def test_oracle_rejects_invalid_period_formats(period, read_distinct):
     connection, cursor = query_connection()
     cursor.fetchall.return_value = [(period,)] if read_distinct else [(period, "Oslo", 10)]
 
-    with pytest.raises(ValueError, match="Ugyldig periode"):
+    expected_error = (
+        "NULL-verdier" if period is None and not read_distinct else "Ugyldig periode"
+    )
+    with pytest.raises(ValueError, match=expected_error):
         if read_distinct:
             oracle.read_periods(connection, "select periode from kilde", "periode")
         else:
             oracle.read_query(connection, "select * from kilde", configuration().aggregater[0])
+
+
+@pytest.mark.parametrize(
+    ("period", "region"),
+    [
+        (None, "Oslo"),
+        ("2025M01", None),
+    ],
+)
+def test_read_query_rejects_null_period_and_variables(period, region):
+    connection, cursor = query_connection()
+    cursor.fetchall.return_value = [(period, region, 10)]
+
+    with pytest.raises(ValueError, match="Variablen .* inneholder NULL-verdier"):
+        oracle.read_query(connection, "select * from kilde", configuration().aggregater[0])
+
+
+def test_read_query_allows_null_tellepunkt():
+    connection, cursor = query_connection()
+    cursor.fetchall.return_value = [("2025M01", "Oslo", None)]
+
+    frame = oracle.read_query(
+        connection, "select * from kilde", configuration().aggregater[0]
+    )
+
+    assert pd.isna(frame.loc[0, "antall"])
 
 
 @pytest.mark.parametrize("periods", [None, [], ["2025M01"], ["x') OR 1=1 --"]])
