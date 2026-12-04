@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import logging
+import os
+import re
 from pathlib import Path
 
 import oracledb
@@ -131,10 +133,28 @@ def _select_aggregates(
     return aggregates
 
 
+def _knast_warn_if_ident_mismatch(user: str):
+    # om vi kjører i KNAST, ta en sjekk om vi bruker personlig bruker for å koble til
+    workstation_name = os.getenv("WORKSTATION_NAME")
+    if not workstation_name:
+        return
+
+    ident_regexp = r"[A-Za-z][0-9]{6}"
+    if not re.fullmatch(ident_regexp, workstation_name):
+        return
+
+    if workstation_name.upper() not in user.upper():
+        LOGGER.warning(
+            "KNAST ident %s er ikke brukt i database tilkobling (%s)",
+            workstation_name.upper(), user.upper()
+        )
+
+
 def _connect(configuration: Configuration) -> oracledb.Connection:
     """Oppretter Oracle-tilkobling bare når kilden eller målet trenger den."""
     LOGGER.debug("Kobler til Oracle (skjema=%s).", configuration.connection.schema_name)
     user = resolve_config("user", configuration.connection.user)
+    _knast_warn_if_ident_mismatch(user)
     password = resolve_config(
         "password",
         configuration.connection.password.get_secret_value(),
