@@ -80,6 +80,50 @@ def test_statistikkbank_section_is_required():
         Configuration.model_validate(config)
 
 
+@pytest.mark.parametrize("field", ["stub", "heading"])
+def test_statistikkbank_layout_accepts_period_variable_and_stat_var(field):
+    config = configuration().model_dump(by_alias=True)
+    config["aggregater"][0]["statistikkbank"][field] = [
+        "PERIODE",
+        "REGION",
+        "STATISTIKKVARIABEL",
+    ]
+
+    aggregate = Configuration.model_validate(config).aggregater[0]
+
+    assert getattr(aggregate.statistikkbank, field) == [
+        "periode",
+        "region",
+        "statistikkvariabel",
+    ]
+
+
+@pytest.mark.parametrize("field", ["stub", "heading"])
+@pytest.mark.parametrize("column", ["antall", "ukjent"])
+def test_statistikkbank_layout_rejects_tellepunkt_and_unknown_columns(field, column):
+    config = configuration().model_dump(by_alias=True)
+    config["aggregater"][0]["statistikkbank"][field] = [column]
+
+    with pytest.raises(ValidationError, match=f"statistikkbank\\.{field}"):
+        Configuration.model_validate(config)
+
+
+def test_statistikkbank_layout_rejects_duplicate():
+    config = configuration().model_dump(by_alias=True)
+    config["aggregater"][0]["statistikkbank"]["heading"] = ["region"]
+    config["aggregater"][0]["statistikkbank"]["stub"] = ["region"]
+
+    with pytest.raises(ValidationError, match="Kolonnen 'region' finnes i begge"):
+        Configuration.model_validate(config)
+
+
+def test_statistikkbank_layout_missing_period():
+    config = configuration().model_dump(by_alias=True)
+    config["aggregater"][0]["statistikkbank"]["heading"] = ["region"]
+
+    with pytest.raises(ValidationError, match="'periode' må være med"):
+        Configuration.model_validate(config)
+
 @pytest.mark.parametrize(
     ("field", "value"),
     [

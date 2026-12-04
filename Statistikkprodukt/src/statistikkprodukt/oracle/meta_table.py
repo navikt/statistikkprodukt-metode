@@ -148,9 +148,26 @@ def _px_rows(rows: _Rows, aggregate: Aggregate, metadata: TableMetadata, aggrega
 
 def _cs_rows(rows: _Rows, aggregate: Aggregate) -> None:
     """Mapper metadata for variabler og tellepunkter til CS-rader"""
-    stub_columns = [_column_name(variable.kolonne) for variable in aggregate.variabler]
-    stub_columns.append(_column_name(aggregate.periodisering.kolonne))
-    rows.add("CS", "STUB", ",".join(_column_name(column) for column in stub_columns), None)
+
+    def layout_value(columns: list[str]) -> str:
+        return ",".join(
+            "STAT_VAR" if column == "statistikkvariabel" else _column_name(column)
+            for column in columns
+        )
+
+    stub_columns = aggregate.statistikkbank.stub
+    heading_columns = aggregate.statistikkbank.heading
+    if not stub_columns and not heading_columns:
+        stub_columns = [
+            variable.kolonne for variable in aggregate.variabler
+        ] + [aggregate.periodisering.kolonne] + ["statistikkvariabel"]
+
+    if stub_columns:
+        rows.add("CS", "STUB", layout_value(stub_columns), None)
+
+    if heading_columns:
+        rows.add("CS", "HEADING", layout_value(heading_columns), None)
+
     rows.add("CS", "TIMEVAL", _column_name(aggregate.periodisering.kolonne), None)
 
     data_by_tellepunkt = []

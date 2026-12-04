@@ -422,6 +422,16 @@ definisjon:
     # SQ: STAT_VAR
     sq: 1
 
+    # Valgfritt: Kolonnene som definerer rader og kolonner i Statistikkbanken, i ønsket rekkefølge.
+    # Kan inneholde periodisering, variabler og den spesielle verdien statistikkvariabel (blir STAT_VAR).
+    # Mangler begger velges stub som liste variabler, periode og statistikkvariabel 
+    stub:
+      - statistikkvariabel
+      - aar_kvartal_besk_kort
+      - ti_aar_gruppe_besk
+    heading:
+      - kjonn_flertall_besk
+
     # Valgfritt: Statistikkseksjonen vises automatisk; her kan du angi ekstra kontaktpunkter som eksporteres som
     # PX: CONTACT
     ekstra-kontakter:
@@ -437,7 +447,7 @@ definisjon:
   # Beskriver tidsdimensjonen.
   periodisering:
     # Angir datakolonnen i kildespørringen som inneholder perioden.
-    # CS: TIMEVAL, STUB
+    # CS: TIMEVAL; kan også inngå i STUB eller HEADING over.
     kolonne: aar_kvartal_besk_kort
 
     # Norsk visningsnavn. Valgfritt: Overstyrer #NAVN fra referansetabellen.
@@ -486,7 +496,7 @@ definisjon:
   # Lister variabler som dataene fordeles etter.
   variabler:
     # Angir datakolonnen for variablen i kildespørringen.
-    # CS STUB
+    # Kan inngå i STUB eller HEADING over.
     - kolonne: ti_aar_gruppe_besk
 
       # Norsk visningsnavn. Valgfritt: Overstyrer #NAVN fra referansetabellen.

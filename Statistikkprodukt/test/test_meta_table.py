@@ -89,7 +89,7 @@ def test_metadata_mapping():
         ("PX", "DISCONTINUED", None): "NO",
         ("PX", "OFFICIAL-STATISTICS", None): "YES",
         ("PX", "LAST-UPDATED", None): "2026-11-24 13:45:12",
-        ("CS", "STUB", None): "region,periode",
+        ("CS", "STUB", None): "region,periode,STAT_VAR",
         ("CS", "TIMEVAL", None): "periode",
         ("CS", "DATA", None): "antall#1#unit_antall",
         ("CR", "STAT_VAR", "NO"): "statistikkvariabel",
@@ -109,6 +109,44 @@ def test_metadata_mapping():
     assert [row["value"] for row in rows if row["keyword"] == "CONTACT"] == [
         "Datateam##1234#a@example.org", "Analyseteam###b@example.org",
     ]
+
+
+def test_statistikkbank_layout_metadata_uses_configured_columns():
+    data = aggregate_with_metadata().model_dump(by_alias=True)
+    data["statistikkbank"]["stub"] = [
+        "statistikkvariabel",
+        "periode",
+    ]
+    data["statistikkbank"]["heading"] = ["region"]
+    aggregate = Aggregate.model_validate(data)
+
+    rows = metadata_rows(aggregate, resolved_metadata(aggregate), None)
+
+    assert {
+        row["keyword"]: row["value"]
+        for row in rows
+        if row["type"] == "CS" and row["keyword"] in {"STUB", "HEADING"}
+    } == {
+        "STUB": "STAT_VAR,periode",
+        "HEADING": "region",
+    }
+
+def test_statistikkbank_missing_layout_metadata():
+    data = aggregate_with_metadata().model_dump(by_alias=True)
+    data["statistikkbank"]["stub"] = None
+    data["statistikkbank"]["heading"] = None
+    aggregate = Aggregate.model_validate(data)
+
+    rows = metadata_rows(aggregate, resolved_metadata(aggregate), None)
+
+    actual = {
+        row["keyword"]: row["value"]
+        for row in rows
+        if row["type"] == "CS" and row["keyword"] in {"STUB", "HEADING"}
+    }
+    assert "HEADING" not in actual
+    assert "STUB" in actual
+    assert actual["STUB"] == "region,periode,STAT_VAR"
 
 
 def test_cr_names_are_normalized_by_variable_type():

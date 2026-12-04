@@ -209,6 +209,17 @@ class Kontakt(StrictModel):
 
 
 class TableStatistikkbank(StrictModel):
+    stub: list[OracleIdentifier] | None = Field(
+        default=None,
+        description=(
+            "Kolonnene som definerer radoppsettet i Statistikkbanken. "
+            "Hvis feltet utelates, brukes periodisering og alle variabler."
+        ),
+    )
+    heading: list[OracleIdentifier] | None = Field(
+        default=None,
+        description="Kolonnene som definerer kolonneoppsettet i Statistikkbanken.",
+    )
     subject: NonEmptyString = Field(
         description="Norsk tema på nivå 2 i menyhierarkiet."
     )
@@ -417,23 +428,62 @@ class Aggregate(StrictModel):
 
     @model_validator(mode="after")
     def validate_column_contract(self) -> Aggregate:
-        """Kontrollerer at dimensjoner og måltall har unike kolonner."""
-        columns = [variable.kolonne for variable in self.variabler]
+        """Kontrollerer dimensjoner, måltall og Statistikkbanken-oppsett."""
+        variabel_columns = [variable.kolonne for variable in self.variabler]
         tellepunkt_columns = [tellepunkt.kolonne for tellepunkt in self.tellepunkter]
-        if len(columns) != len(set(columns)):
+        if len(variabel_columns) != len(set(variabel_columns)):
             raise ConfigError("variabler kan ikke inneholde gjentatte kolonner")
         if len(tellepunkt_columns) != len(set(tellepunkt_columns)):
             raise ConfigError("tellepunkter kan ikke inneholde gjentatte kolonner")
-        if self.periodisering.kolonne in columns:
+        if self.periodisering.kolonne in variabel_columns:
             raise ConfigError("periodisering.kolonne kan ikke også være en variabel")
-        if any(column in columns for column in tellepunkt_columns):
+        if any(column in variabel_columns for column in tellepunkt_columns):
             raise ConfigError("tellepunkt kan ikke også være en variabel")
         if self.periodisering.kolonne in tellepunkt_columns:
             raise ConfigError("tellepunkt.kolonne kan ikke være periodisering.kolonne")
         if {"tellepunkt", "verdi"}.intersection(
-            [self.periodisering.kolonne, *columns, *tellepunkt_columns]
+            [self.periodisering.kolonne, *variabel_columns, *tellepunkt_columns]
         ):
             raise ConfigError("tellepunkt og verdi er reserverte kolonnenavn")
+
+        # sub/heading må være periodisering eller variabler, eller "statistikkvariabel"
+        # kolonner må kun brukes i den ene eller den andre
+        valid_layout_columns = {self.periodisering.kolonne, *variabel_columns, "statistikkvariabel"}
+        stub_columns = self.statistikkbank.stub or []
+        heading_columns = self.statistikkbank.heading or []
+        for field in ("stub", "heading"):
+            layout_columns = getattr(self.statistikkbank, field)
+            if layout_columns is None:
+                continue
+
+            for column in layout_columns:
+                if column in tellepunkt_columns:
+                    raise ConfigError(
+                        f"statistikkbank.{field} kan ikke inneholde tellepunkter. "
+                        f"Ugyldig kolonne: {column!r}."
+                    )
+                if column not in valid_layout_columns:
+                    raise ConfigError(
+                        f"statistikkbank.{field} kan bare inneholde kolonner fra "
+                        "periodisering eller variabler, eller 'statistikkvariabel'. "
+                        f"Ugyldig kolonne: {column!r}."
+                    )
+
+                other_field = "heading" if field == "stub" else "stub"
+                other_columns = heading_columns if field == "stub" else stub_columns
+                if column in other_columns:
+                    raise ConfigError(
+                        f"statistikkbank.{field} og statistikkbank.{other_field} kan ikke "
+                        f"inneholde de samme kolonnene. Kolonnen {column!r} finnes i begge."
+                    )
+
+        if heading_columns or stub_columns:
+            if self.periodisering.kolonne not in (*heading_columns, *stub_columns):
+                raise ConfigError(
+                    f"{self.periodisering.kolonne!r} må være med i statistikkbank.stub eller "
+                    "statistikkbank.heading når stub/heading er spesifisert."
+                )
+
         return self
 
     @model_validator(mode="after")
