@@ -2,19 +2,18 @@ from __future__ import annotations
 
 import logging
 import math
-import os
-import re
 from typing import Any
 
 import oracledb
 import pandas as pd
+
+from statistikkprodukt.app.models import TableMetadata
 from statistikkprodukt.config import (
     DatabaseConnection,
     Aggregate,
     validate_identifier,
     validate_period,
 )
-from statistikkprodukt.app.models import TableMetadata
 from statistikkprodukt.oracle.aggregate_table import comment_statements, kontroll_comment_statements
 from statistikkprodukt.oracle.utils import execute_sql, executemany_sql
 
@@ -35,18 +34,6 @@ def connect(configuration: DatabaseConnection) -> oracledb.Connection:
         "Kobler til Oracle: host=%s, port=%s, tjeneste=%s, bruker=%s, skjema=%s, tidsfrist=%s.",
         host, port, service, configuration.user, configuration.schema_name, configuration.timeout,
     )
-
-    # om vi kjører i KNAST, ta en sjekk om vi bruker personlig bruker for å koble til
-    workstation_name = os.getenv("WORKSTATION_NAME")
-    if workstation_name:
-        ident_regexp = r"[A-Z][0-9]{6}"
-        if re.fullmatch(ident_regexp, workstation_name) and re.match(ident_regexp, configuration.user):
-            if workstation_name.upper() not in configuration.user.upper():
-                LOGGER.warning(
-                    "KNAST ident %s er ikke brukt i database tilkobling (%s)",
-                    workstation_name.upper(), configuration.user.upper()
-                )
-            LOGGER.info("Kobler til Oracle som knast %s.", workstation_name)
 
     connection = oracledb.connect(
         user=configuration.user,
