@@ -6,7 +6,7 @@ Verktøyet forbereder metadata til generering av PX-filer for Statistikkbanken. 
 
 Verktøyet konfigureres med yaml filer og kan håndtere flere aggregater samtidig.
 
-For hver aggregat::
+For hver aggregat:
 - Lese data fra Oracle/CSV inkrementell
 - Kjøre Gaussian Suppression algoritme implementert i R for hver aggregat
 - Lagre resultatet i Oracle/CSV
@@ -14,7 +14,8 @@ For hver aggregat::
 
 For hvert aggregat lages `{tabell}_prepub` med prikkede data, `{tabell}_kontroll` med kontrolldata og `{tabell}_meta` med metadata. Databasekjøringer logges i én felles tabell, `ost_logg`.
 
-Denne filen er brukerdokumentasjon. [README_DEV.md](README_DEV.md) er utviklerhåndbok.
+> [!NOTE]
+> Denne siden er brukerdokumentasjon. Her finner du en [tutorial](tutorial/README.md) for å komme i gang. [README_DEV.md](README_DEV.md) er rettet til utviklere av dette verktøyet.
 
 ## Innhold
 
@@ -38,9 +39,11 @@ Denne filen er brukerdokumentasjon. [README_DEV.md](README_DEV.md) er utviklerh�
       - [Lokal utvikling](#lokal-utvikling)
 - [Bruk av KI](#bruk-av-ki)
 
-## Kom i gang
+# Kom i gang
 
-### Lokal / KNAST
+Se [tutorial](tutorial/README.md) for en mer detaljert kom-i-gang guide.
+
+## Lokal / KNAST
 
 Er du på KNAST må du først autentisere deg for å kunne nedlaste python pakker:
 ```shell
@@ -48,45 +51,48 @@ gcloud auth login
 pypi-auth
 ```
 
-Installer `statistikkprodukt` med uv:
+Installer `statistikkprodukt`, slik at den blir tilgjengelig overalt i KNAST:
 ```sh
 # legg til @branch eller @tag for å velge versjon
 uv tool install git+https://github.com/navikt/statistikkprodukt-metode
 ```
 
-Har du allerede installert, oppdater til nyeste versjon med:
+Oppdater verktøyet og alle R-pakker til nyeste versjon:
 ```sh
 statistikkprodukt oppdater
+````
+
+## Union
+
+Kommer.
+
+# System dokumentasjon
+## Kommandoer
+
+Når du får en feil som du ikke forstår, kan du bruke `--log-level=DEBUG` for å få mer informasjon om hva som skjer. Om du tar kontakt med teamet, legg gjerne ved loggen.
+
+### Sjekk konfigurasjonen
+
+Sjekk om din hovedkonfigurasjonsfil og aggregatdefinisjoner er gyldige:
+```shell
+statistikkprodukt konfig --konfig-fil konfigurasjon.yml
+``````
+
+### Opprett tabeller i databasen
+
+Bare vis DDL:
+```shell
+statistikkprodukt skjema opprett --konfig-fil konfigurasjon.yml
 ```
 
-Ved oppstart kontrollerer verktøyet om en ny versjon er tilgjengelig.
-
-Test om installasjonen er vellykket:
-```sh
-statistikkprodukt --help
+Kjør DDL mot databasen:
+```shell
+statistikkprodukt skjema opprett --konfig-fil konfigurasjon.yml --db
 ```
 
-For å gå gjennom eksempelet, klon repoet. Men det er ikke nødvendig for å bruke verktøyet.
-```sh
-git clone https://github.com/navikt/statistikkprodukt-metode.git
-```
-
-KNAST har allerede R installert. For å installere eller oppdatere R avhengighetene for prikking, åpne brannmuren til
-- packagemanager.posit.co/*
-- rspm-sync.rstudio.com/bin/*
-- codeload.github.com/navikt/statistikkprodukt-metode/*
-- raw.githubusercontent.com/navikt/statistikkprodukt-metode/*
-
-og kjør:
-```sh
-statistikkprodukt installer-r-pakker
-```
-På spørsmålet "Would you like to create a personal library" skal du svare "Yes", og "Y" på "Do you want to continue". Om dette feiler, sjekk brannmuråpningene, ellers ta kontakt med teamet. Om alt har godt bra, skal de siste få linjene inneholde `R-pakker installert og funksjonstest fullført.`.
-
-Kjør eksempelet først, som ikke bruker databasen (se [kjør mot databasen](#kjør-mot-databasen)). Eksempelet leser to CSV-filer fra `tutorial` og skriver resultatene til `tutorial`:
+### Laste data og kjøre prikking
 
 ```sh
-cd Statistikkprodukt/tutorial
 statistikkprodukt last \
   --konfig-fil konfigurasjon.yml \
   --ingen-id-validering \
@@ -121,173 +127,6 @@ statistikkprodukt last ost_ga_befolkning_mnd_alder ost_ga_befolkning_mnd_kjonn
 > Legg `*.csv` til din `.gitignore` og heller bruke `git add -f min_fil.csv`, for å unngå å sjekke inn
 > csv filer med produksjonsdata ved et uhell.
 
-### Sjekk konfigurasjonen
-
-Valider hovedkonfigurasjonen, aggregatdefinisjonene og ID-er mot statistikkproduktregisteret:
-
-```sh
-statistikkprodukt konfig sjekk --konfig-fil konfigurasjon.yml
-
-# For eksempler med test-ID-er
-statistikkprodukt konfig sjekk --konfig-fil konfigurasjon.yml --ingen-id-validering
-```
-
-`--konfig-fil` kan erstattes med miljøvariabelen `STATISTIKKPRODUKT_AGGREGAT_CONFIG`.
-
-Gyldig konfigurasjon gir avslutningskode `0`; konfigurasjonsfeil gir `2`.
-
-### Kjør mot databasen
-
-Kjør `tutorial` i Oracle for å opprette en test obt tabell.
-
-Modifiser `tutorial` med riktig databaseprofil:
-```yaml
-version: 1
-connection:
-  host: oracle.example.no
-  port: 1521
-  service: my_service
-  user: my_user[my_schema]
-  password: terminal://
-```
-
-Opprett logg, resultat- og metadatatabellene (se [Databaseskjema](#databaseskjema) for detaljer):
-
-```shell
-cd Statistikkprodukt/tutorial
-statistikkprodukt skjema opprett --konfig-fil konfigurasjon.yml --ingen-id-validering --db
-```
-
-Uten `--db` vises bare DDL.
-
-Kjør lasten fra databasen til csv:
-```shell
-statistikkprodukt last --konfig-fil konfigurasjon.yml --ingen-id-validering --maal=csv
-```
-
-CSV filene i `data_ut` overskrives. Du kan slette de for å verifisere at data kommer inn det.
-
-Kjør lasten fra databasen til databasen:
-```shell
-statistikkprodukt last --konfig-fil konfigurasjon.yml --ingen-id-validering
-```
-
-Sjekk resultatene i Oracle:
-```sql
-select * from ost_ga_befolkning_mnd_alder_kontroll;
--- ... og andre ost tabeller
-```
-
-# System dokumentasjon
-## Databaseskjema
-Uten `--db` vises bare DDL; med `--db` opprettes manglende tabeller etter oppslag i Oracle dictionary. Vanlig `last` oppretter eller endrer ikke tabellstrukturen.
-
-```sh
-# For alle aggregater i konfigurasjonen
-statistikkprodukt skjema opprett --konfig-fil konfigurasjon.yml --db
-
-# For enkelte aggregater
-statistikkprodukt skjema opprett --konfig-fil konfigurasjon.yml --db ost_2 ost_1
-```
-
-Tabellene per aggregat:
-```sql
-create table ost_1_kontroll (
-  -- Fra SQL spørringen:
-  periode_kolonne varchar2(10),
-  variabel1_kolonne varchar2(10),
-  variabel2_kolonne varchar2(10),
-  -- Navnet på tellepunktet (kolonnen) verdien gjelder for, og verdien som ikke er prikket.
-  -- Hvert tellepunkt får egne rader.
-  tellepunkt varchar2(128),
-  verdi number,
-
-  -- Lagd til:
-  -- primærprikking (små tall) 1/0 for ja/nei
-  primary number,
-  -- sekundærprikking via gaussian suppression 1/0 for ja/nei
-  suppressed number,
-  dvh_lastet_tid DATE DEFAULT SYSDATE NOT NULL
-);
-
-create table ost_1_prepub (
-  -- Fra SQL spørringen:
-  periode_kolonne varchar2(10),
-  variabel_kolonne varchar2(10),
-  -- En kolonne per konfigurerte tellepunkt, nan når det er prikket
-  tall_kolonne number,
-  tall2_kolonne number,
-  dvh_lastet_tid DATE DEFAULT SYSDATE NOT NULL
-);
-
-CREATE TABLE ost_1_meta (
-  type               CHAR(2) NOT NULL,
-  keyword            VARCHAR2(256 CHAR) NOT NULL,
-  scope              VARCHAR2(256 CHAR),
-  language           CHAR(2),
-  value              VARCHAR2(4000 CHAR),
-  dvh_lastet_tid DATE DEFAULT SYSDATE NOT NULL
-);
-```
-
-Metadatatabellen erstattes transaksjonelt ved hver databasekjøring.
-`TYPE` grupperer radene som PX (PX-nøkkelord), CS (kolonneoppsett),
-CR (kolonnemetadata) eller SQ (startvisning). `SCOPE` er foreløpig NULL.
-`LANGUAGE` er NO/EN for oversatte felt og NULL for språkuavhengige felt.
-`VALUE` kan være opptil 4000 byte i UTF-8. Kolonnesuffiksene `__no` og `__en`
-støttes foreløpig ikke. Se [metafelter.md](metafelter.md) for config-feltene.
-
-Eksisterende metadatatabeller med `felt`/`verdi` må fjernes og opprettes på nytt
-via `skjema opprett --db`; vanlig lasting migrerer ikke skjemaet.
-
-Logg tabell:
-
-```sql
-
-
-CREATE TABLE ost_logg (
-  kjoring_id            VARCHAR2(36 CHAR) NOT NULL,
-  starttid              TIMESTAMP NOT NULL,
-  sluttid               TIMESTAMP NOT NULL,
-  status                VARCHAR2(10 CHAR) NOT NULL,  -- OK, FEILET
-  db_bruker             VARCHAR2(128 CHAR) DEFAULT SYS_CONTEXT('USERENV', 'SESSION_USER'),
-  commit_hash           VARCHAR2(64 CHAR),
-  konfigurasjon         CLOB CHECK (konfigurasjon IS JSON), -- hele yml konfigurasjonsfil som json
-  kilde                 VARCHAR2(10 CHAR),
-  maal                  VARCHAR2(10 CHAR),
-  antall_aggregater     NUMBER,
-  python_pakke_versjon  VARCHAR2(128 CHAR),
-  r_pakke_versjon       VARCHAR2(128 CHAR),
-  feilmelding           CLOB,
-  aggregat_id           VARCHAR2(5 CHAR) NOT NULL,
-  tabell                VARCHAR2(128 CHAR) NOT NULL,
-  navn                  VARCHAR2(4000 CHAR),
-  navn_en               VARCHAR2(4000 CHAR),
-  innhold               CLOB,
-  innhold_en            CLOB,
-  referanse_tabell      VARCHAR2(261 CHAR),
-  periodisering         VARCHAR2(128 CHAR),
-  inkrementell          VARCHAR2(128 CHAR),
-  formula               VARCHAR2(4000 CHAR),
-  prikking              NUMBER(1),
-  saerskilt             NUMBER(1),
-  sporring_sql          CLOB,
-  perioder              CLOB CHECK (perioder IS JSON), -- alle behandlete perioder
-  antall_rader          NUMBER,
-  antall_primaerprikket NUMBER,
-  antall_prikket        NUMBER,
-  dvh_lastet_tid        DATE DEFAULT SYSDATE NOT NULL
-);
-```
-
-
-Eksisterende loggtabeller med `inkrementell VARCHAR2(30 CHAR)` må utvides
-manuelt i riktig skjema for å romme de nye modusnavnene. Vanlig lasting og
-`skjema opprett --db` endrer ikke eksisterende loggtabeller:
-
-```sql
-ALTER TABLE ost_logg MODIFY (inkrementell VARCHAR2(128 CHAR));
-```
 
 ## Konfigurasjon
 
@@ -640,6 +479,115 @@ Da leses hemmeligheten fra terminalen.
 
 Vi jobber på å få integrasjon med KNAST sin `dvh` kommandoen for å slippe å taste passord ved hver kjøring.
 
+## Databaseskjema
+Uten `--db` vises bare DDL; med `--db` opprettes manglende tabeller etter oppslag i Oracle dictionary. Vanlig `last` oppretter eller endrer ikke tabellstrukturen.
+
+```sh
+# For alle aggregater i konfigurasjonen
+statistikkprodukt skjema opprett --konfig-fil konfigurasjon.yml --db
+
+# For enkelte aggregater
+statistikkprodukt skjema opprett --konfig-fil konfigurasjon.yml --db ost_2 ost_1
+```
+
+Tabellene per aggregat:
+```sql
+create table ost_1_kontroll (
+  -- Fra SQL spørringen:
+  periode_kolonne varchar2(10),
+  variabel1_kolonne varchar2(10),
+  variabel2_kolonne varchar2(10),
+  -- Navnet på tellepunktet (kolonnen) verdien gjelder for, og verdien som ikke er prikket.
+  -- Hvert tellepunkt får egne rader.
+  tellepunkt varchar2(128),
+  verdi number,
+
+  -- Lagd til:
+  -- primærprikking (små tall) 1/0 for ja/nei
+  primary number,
+  -- sekundærprikking via gaussian suppression 1/0 for ja/nei
+  suppressed number,
+  dvh_lastet_tid DATE DEFAULT SYSDATE NOT NULL
+);
+
+create table ost_1_prepub (
+  -- Fra SQL spørringen:
+  periode_kolonne varchar2(10),
+  variabel_kolonne varchar2(10),
+  -- En kolonne per konfigurerte tellepunkt, nan når det er prikket
+  tall_kolonne number,
+  tall2_kolonne number,
+  dvh_lastet_tid DATE DEFAULT SYSDATE NOT NULL
+);
+
+CREATE TABLE ost_1_meta (
+  type               CHAR(2) NOT NULL,
+  keyword            VARCHAR2(256 CHAR) NOT NULL,
+  scope              VARCHAR2(256 CHAR),
+  language           CHAR(2),
+  value              VARCHAR2(4000 CHAR),
+  dvh_lastet_tid DATE DEFAULT SYSDATE NOT NULL
+);
+```
+
+Metadatatabellen erstattes transaksjonelt ved hver databasekjøring.
+`TYPE` grupperer radene som PX (PX-nøkkelord), CS (kolonneoppsett),
+CR (kolonnemetadata) eller SQ (startvisning). `SCOPE` er foreløpig NULL.
+`LANGUAGE` er NO/EN for oversatte felt og NULL for språkuavhengige felt.
+`VALUE` kan være opptil 4000 byte i UTF-8. Kolonnesuffiksene `__no` og `__en`
+støttes foreløpig ikke. Se [metafelter.md](metafelter.md) for config-feltene.
+
+Eksisterende metadatatabeller med `felt`/`verdi` må fjernes og opprettes på nytt
+via `skjema opprett --db`; vanlig lasting migrerer ikke skjemaet.
+
+Logg tabell:
+
+```sql
+
+
+CREATE TABLE ost_logg (
+  kjoring_id            VARCHAR2(36 CHAR) NOT NULL,
+  starttid              TIMESTAMP NOT NULL,
+  sluttid               TIMESTAMP NOT NULL,
+  status                VARCHAR2(10 CHAR) NOT NULL,  -- OK, FEILET
+  db_bruker             VARCHAR2(128 CHAR) DEFAULT SYS_CONTEXT('USERENV', 'SESSION_USER'),
+  commit_hash           VARCHAR2(64 CHAR),
+  konfigurasjon         CLOB CHECK (konfigurasjon IS JSON), -- hele yml konfigurasjonsfil som json
+  kilde                 VARCHAR2(10 CHAR),
+  maal                  VARCHAR2(10 CHAR),
+  antall_aggregater     NUMBER,
+  python_pakke_versjon  VARCHAR2(128 CHAR),
+  r_pakke_versjon       VARCHAR2(128 CHAR),
+  feilmelding           CLOB,
+  aggregat_id           VARCHAR2(5 CHAR) NOT NULL,
+  tabell                VARCHAR2(128 CHAR) NOT NULL,
+  navn                  VARCHAR2(4000 CHAR),
+  navn_en               VARCHAR2(4000 CHAR),
+  innhold               CLOB,
+  innhold_en            CLOB,
+  referanse_tabell      VARCHAR2(261 CHAR),
+  periodisering         VARCHAR2(128 CHAR),
+  inkrementell          VARCHAR2(128 CHAR),
+  formula               VARCHAR2(4000 CHAR),
+  prikking              NUMBER(1),
+  saerskilt             NUMBER(1),
+  sporring_sql          CLOB,
+  perioder              CLOB CHECK (perioder IS JSON), -- alle behandlete perioder
+  antall_rader          NUMBER,
+  antall_primaerprikket NUMBER,
+  antall_prikket        NUMBER,
+  dvh_lastet_tid        DATE DEFAULT SYSDATE NOT NULL
+);
+```
+
+
+Eksisterende loggtabeller med `inkrementell VARCHAR2(30 CHAR)` må utvides
+manuelt i riktig skjema for å romme de nye modusnavnene. Vanlig lasting og
+`skjema opprett --db` endrer ikke eksisterende loggtabeller:
+
+```sql
+ALTER TABLE ost_logg MODIFY (inkrementell VARCHAR2(128 CHAR));
+```
 
 # Bruk av KI
 
