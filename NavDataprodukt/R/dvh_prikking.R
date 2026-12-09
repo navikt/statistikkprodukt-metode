@@ -21,10 +21,13 @@ dvh_prikking <- function(data, formula, tallKol, prikking,saerskilt) {
 
   data[[freqVar]][is.na(data[[freqVar]])] <- 0 # Maa legges paa hvis verdikolonner kan inneholde NULL
 
-  if(tolower(prikking) == 'false'){
-    maxN_val     <- -1
+  prikking_ja  <- isTRUE(as.logical(prikking))
+  saerskilt_ja <- isTRUE(as.logical(saerskilt))
+
+  if(!prikking_ja){
+    maxN_val     <- 0
     protectZeros <- FALSE
-  }else if(tolower(saerskilt) == 'true'){
+  }else if(saerskilt_ja){
     maxN_val     <- 20
     protectZeros <- TRUE
   }else{maxN_val     <- 3
