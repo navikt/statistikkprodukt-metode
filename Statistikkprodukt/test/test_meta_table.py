@@ -89,7 +89,8 @@ def test_metadata_mapping():
         ("PX", "DISCONTINUED", None): "NO",
         ("PX", "OFFICIAL-STATISTICS", None): "YES",
         ("PX", "LAST-UPDATED", None): "2026-11-24 13:45:12",
-        ("CS", "STUB", None): "region,periode,STAT_VAR",
+        ("CS", "STUB", None): "periode,region",
+        ("CS", "HEADING", None): "STAT_VAR",
         ("CS", "TIMEVAL", None): "periode",
         ("CS", "DATA", None): "antall#1#unit_antall",
         ("CR", "STAT_VAR", "NO"): "statistikkvariabel",
@@ -144,9 +145,7 @@ def test_statistikkbank_missing_layout_metadata():
         for row in rows
         if row["type"] == "CS" and row["keyword"] in {"STUB", "HEADING"}
     }
-    assert "HEADING" not in actual
-    assert "STUB" in actual
-    assert actual["STUB"] == "region,periode,STAT_VAR"
+    assert actual == {"STUB": "periode,region", "HEADING": "STAT_VAR"}
 
 
 def test_cr_names_are_normalized_by_variable_type():
@@ -207,6 +206,8 @@ def test_optional_data_settings(precision, unit, expected):
 @pytest.mark.parametrize("field", ["periodisering", "variabler", "tellepunkter"])
 def test_language_columns_are_rejected_before_database_write(field, suffix):
     data = aggregate_with_metadata().model_dump(by_alias=True)
+    data["statistikkbank"]["stub"] = None
+    data["statistikkbank"]["heading"] = None
     variable = data[field] if field == "periodisering" else data[field][0]
     column = f"{variable['kolonne']}__{suffix}"
     variable["kolonne"] = column

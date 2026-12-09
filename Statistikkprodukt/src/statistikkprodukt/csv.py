@@ -74,7 +74,7 @@ def write_csv(
     """Skriver aggregatresultatet til {name}.csv med konfigurert inkrementell oppførsel."""
     path = directory / f"{name}.csv"
     if frame.empty and not full_relast:
-        print(f"Ingen rader for {name}; CSV-filen endres ikke.")
+        LOGGER.info(f"Ingen rader for {name}; CSV-filen endres ikke.")
         return
 
     if aggregate.inkrementell_strategi != IncrementalMode.OVERSKRIV_EKSISTERENDE_PERIODER:
@@ -83,7 +83,7 @@ def write_csv(
 
     LOGGER.debug("Skriver %d rader til %s (dry_run=%s).", len(frame), path, dry_run)
     if dry_run:
-        print(f"Ville skrevet {len(frame)} rader til {path}.")
+        LOGGER.info(f"Ville skrevet {len(frame)} rader til {path}.")
         return
 
     directory.mkdir(parents=True, exist_ok=True)

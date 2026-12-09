@@ -213,12 +213,17 @@ class TableStatistikkbank(StrictModel):
         default=None,
         description=(
             "Kolonnene som definerer radoppsettet i Statistikkbanken. "
-            "Hvis feltet utelates, brukes periodisering og alle variabler."
+            "Hvis hverken stub eller heading angis, brukes periodiseringskolonnen "
+            "etterfulgt av alle variabler."
         ),
     )
     heading: list[OracleIdentifier] | None = Field(
         default=None,
-        description="Kolonnene som definerer kolonneoppsettet i Statistikkbanken.",
+        description=(
+            "Kolonnene som definerer kolonneoppsettet i Statistikkbanken. "
+            "Hvis hverken stub eller heading angis, settes heading til "
+            "'statistikkvariabel'."
+        ),
     )
     subject: NonEmptyString = Field(
         description="Norsk tema på nivå 2 i menyhierarkiet."
@@ -446,11 +451,15 @@ class Aggregate(StrictModel):
         ):
             raise ConfigError("tellepunkt og verdi er reserverte kolonnenavn")
 
-        # sub/heading må være periodisering eller variabler, eller "statistikkvariabel"
+        # Stub/heading må være periodisering eller variabler, eller "statistikkvariabel"
         # kolonner må kun brukes i den ene eller den andre
-        valid_layout_columns = {self.periodisering.kolonne, *variabel_columns, "statistikkvariabel"}
-        stub_columns = self.statistikkbank.stub or []
-        heading_columns = self.statistikkbank.heading or []
+        valid_layout_columns = {
+            self.periodisering.kolonne,
+            *variabel_columns,
+            "statistikkvariabel",
+        }
+        stub_columns = self.statistikkbank.stub
+        heading_columns = self.statistikkbank.heading
         for field in ("stub", "heading"):
             layout_columns = getattr(self.statistikkbank, field)
             if layout_columns is None:
@@ -471,18 +480,45 @@ class Aggregate(StrictModel):
 
                 other_field = "heading" if field == "stub" else "stub"
                 other_columns = heading_columns if field == "stub" else stub_columns
-                if column in other_columns:
+                if column in (other_columns or []):
                     raise ConfigError(
                         f"statistikkbank.{field} og statistikkbank.{other_field} kan ikke "
                         f"inneholde de samme kolonnene. Kolonnen {column!r} finnes i begge."
                     )
 
-        if heading_columns or stub_columns:
-            if self.periodisering.kolonne not in (*heading_columns, *stub_columns):
-                raise ConfigError(
-                    f"{self.periodisering.kolonne!r} må være med i statistikkbank.stub eller "
-                    "statistikkbank.heading når stub/heading er spesifisert."
+        if stub_columns is None and heading_columns is None:
+            # sett defaults for stub and heading, hvis det mangler
+            # Da blir heading "statistikkvariabel" og stub en liste av variabler, som starter med periode
+            self.statistikkbank.stub = [self.periodisering.kolonne, *variabel_columns]
+            self.statistikkbank.heading = ["statistikkvariabel"]
+        else:
+            configured_columns = [*(stub_columns or []), *(heading_columns or [])]
+            required_columns = [
+                self.periodisering.kolonne,
+                *variabel_columns,
+                "statistikkvariabel",
+            ]
+            missing_columns = [
+                column for column in required_columns if column not in configured_columns
+            ]
+            if missing_columns:
+                missing = ", ".join(repr(column) for column in missing_columns)
+                message = (
+                    "statistikkbank.stub og statistikkbank.heading må samlet inneholde "
+                    "periodiseringskolonnen, alle variabler og 'statistikkvariabel' når "
+                    "minst ett av feltene er angitt. Mangler: "
+                    f"{missing}."
                 )
+                if (
+                    stub_columns is not None
+                    and heading_columns is None
+                    and "statistikkvariabel" in missing_columns
+                ):
+                    message += (
+                        " Bruk gjerne 'statistikkvariabel' som "
+                        "statistikkbank.heading."
+                    )
+                raise ConfigError(message)
 
         return self
 
