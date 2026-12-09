@@ -451,11 +451,17 @@ def _fetch_periods(
         data = csv.read_csv(directory, aggregate)
         available = set(data[aggregate.periodisering.kolonne].dropna())
     else:
-        available = oracle.read_periods(
-            transfer.connection,
-            _read_sql(aggregate, config_directory),
-            aggregate.periodisering.kolonne,
-        )
+        sql_text = _read_sql(aggregate, config_directory)
+        try:
+            available = oracle.read_periods(
+                transfer.connection,
+                sql_text,
+                aggregate.periodisering.kolonne,
+            )
+        except (ValueError, oracledb.DatabaseError) as exc:
+            sql_file_path = (config_directory / aggregate.sporring_sql).resolve()
+            exc.add_note(f"SQL filen {sql_file_path} inneholder:\n{sql_text}")
+            raise
 
     existing = oracle.read_target_periods(
         transfer.connection, configuration.connection.schema_name, aggregate
@@ -497,9 +503,14 @@ def _read_input(
             raise RuntimeError("Databasetilkobling mangler.")
 
         sql_text = _read_sql(aggregate, config_directory)
-        return oracle.read_query(
-            transfer.connection, sql_text, aggregate, periods_to_load=periods_to_load
-        )
+        try:
+            return oracle.read_query(
+                transfer.connection, sql_text, aggregate, periods_to_load=periods_to_load
+            )
+        except (ValueError, oracledb.DatabaseError) as exc:
+            sql_file_path = (config_directory / aggregate.sporring_sql).resolve()
+            exc.add_note(f"SQL filen {sql_file_path} inneholder:\n{sql_text}")
+            raise
 
 
 def _write_output(
