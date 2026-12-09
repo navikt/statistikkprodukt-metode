@@ -6,13 +6,14 @@ from typing import Any
 
 import oracledb
 import pandas as pd
+
+from statistikkprodukt.app.models import TableMetadata
 from statistikkprodukt.config import (
     DatabaseConnection,
     Aggregate,
     validate_identifier,
     validate_period,
 )
-from statistikkprodukt.app.models import TableMetadata
 from statistikkprodukt.oracle.aggregate_table import comment_statements, kontroll_comment_statements
 from statistikkprodukt.oracle.utils import execute_sql, executemany_sql
 
@@ -33,6 +34,7 @@ def connect(configuration: DatabaseConnection) -> oracledb.Connection:
         "Kobler til Oracle: host=%s, port=%s, tjeneste=%s, bruker=%s, skjema=%s, tidsfrist=%s.",
         host, port, service, configuration.user, configuration.schema_name, configuration.timeout,
     )
+
     connection = oracledb.connect(
         user=configuration.user,
         password=configuration.password.get_secret_value(),
@@ -66,6 +68,8 @@ def read_query(
 ) -> pd.DataFrame:
     """Kjører aggregatspørringen og returnerer resultatet."""
     sql = sql.strip().removesuffix(";").rstrip()
+
+    # Hvis periods_to_load er gitt, begrenser vi spørringen til de spesifiserte periodene.
     parameters = []
     if periods_to_load is not None:
         period = validate_identifier(aggregate.periodisering.kolonne)
@@ -88,9 +92,21 @@ def read_query(
         rows = cursor.fetchall()
 
     frame = pd.DataFrame(rows, columns=columns)
+    LOGGER.debug("Spørringen for %s ga %d rader med kolonnene %s.", aggregate.tabell, len(frame), columns)
+
+    # Variabler og periodekolonne skal ikke inneholde NULL-verdier i resultatet.
+    for column in (
+        aggregate.periodisering.kolonne,
+        *(variable.kolonne for variable in aggregate.variabler),
+    ):
+        if frame[column].isna().any():
+            raise ValueError(
+                f"Variablen {column} inneholder NULL-verdier i resultatet fra SQL-spørringen."
+            )
+
     for period in frame[aggregate.periodisering.kolonne].unique():
         validate_period(period)
-    LOGGER.debug("Spørringen for %s ga %d rader med kolonnene %s.", aggregate.tabell, len(frame), columns)
+
     return frame
 
 
@@ -292,7 +308,7 @@ def write_result(
         full_relast: bool = False,
         dry_run: bool = False,
 ) -> None:
-    """Skriver aggregatresultatet til tabellen table_name transaksjonelt."""
+    """Skriver aggregatresultatet; kaller må committe eller rulle tilbake."""
     if frame.empty and not full_relast:
         LOGGER.info("Ingen rader for %s; databasen endres ikke.", table_name)
         return
@@ -325,23 +341,15 @@ def write_result(
             f"Periodekolonnen {aggregate.periodisering.kolonne} mangler i resultatet."
         )
 
-    try:
-        with connection.cursor() as cursor:
-            if full_relast:
-                LOGGER.debug("Sletter alle eksisterende rader i %s.", qualified_table_name)
-                execute_sql(cursor, f"DELETE FROM {qualified_table_name}")
-            else:
-                _delete_incremental_if_overwrite(cursor, qualified_table_name, frame, period_column)
+    with connection.cursor() as cursor:
+        if full_relast:
+            LOGGER.debug("Sletter alle eksisterende rader i %s.", qualified_table_name)
+            execute_sql(cursor, f"DELETE FROM {qualified_table_name}")
+        else:
+            _delete_incremental_if_overwrite(cursor, qualified_table_name, frame, period_column)
 
-            LOGGER.debug("Skriver %d rader til %s (periodekolonne=%s).", len(frame), qualified_table_name, period_column)
-            _insert_rows(cursor, qualified_table_name, frame)
-
-        connection.commit()
-        LOGGER.debug("Committet skriving til %s.", qualified_table_name)
-    except Exception:
-        LOGGER.debug("Feil ved skriving til %s; ruller tilbake.", qualified_table_name)
-        connection.rollback()
-        raise
+        LOGGER.debug("Skriver %d rader til %s (periodekolonne=%s).", len(frame), qualified_table_name, period_column)
+        _insert_rows(cursor, qualified_table_name, frame)
 
 
 def _delete_incremental_if_overwrite(cursor: Any, table: str,

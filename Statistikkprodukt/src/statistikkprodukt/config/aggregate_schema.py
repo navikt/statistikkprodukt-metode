@@ -25,6 +25,18 @@ class ConfigError(ValueError):
 _IDENTIFIER = re.compile(r"^[A-Za-z][A-Za-z0-9_$#]{0,127}$")
 
 
+_SUBJECT_CODE_TO_SUBJECT_AREA_MAPPING = {
+    "AM": "Arbeidsmarked",
+    "SF": "Sykefravær",
+    "AU": "Arbeidsavklaringspenger og uføretrygd",
+    "FA": "Familie",
+    "OT": "Oppfølging og tiltak",
+    "PE": "Pensjon",
+    "SB": "Saksbehandling",
+    "GA": "Flere statistikkområder",
+}
+
+
 class IncrementalMode(StrEnum):
     LEGG_TIL_NYE_PERIODER = "legg_til_nye_perioder"
     OVERSKRIV_EKSISTERENDE_PERIODER = "overskriv_eksisterende_perioder"
@@ -76,9 +88,9 @@ def is_not_empty(value: str) -> str:
 
 def is_aggregate_id(value: str) -> str:
     """Validerer aggregat-ID uten NAV-prefiks."""
-    if not re.fullmatch(r"2[0-2][0-9]{3}", value):
+    if not re.fullmatch(r"2[0-1][0-9]{3}", value):
         raise ConfigError(
-            "id må være mellom 20000 og 22999 uten NAV-prefiks. "
+            "id må være mellom 20000 og 21999 uten NAV-prefiks. "
             "Bruk --ingen-id-validering for å tillate test-ID-er fra '00000' til '09999'."
         )
     return value
@@ -196,19 +208,23 @@ class Kontakt(StrictModel):
     )
 
 
-_SUBJECT_CODE_TO_SUBJECT_AREA_MAPPING = {
-    "AM": "Arbeidsmarked",
-    "SF": "Sykefravær",
-    "AU": "Arbeidsavklaringspenger og uføretrygd",
-    "FA": "Familie",
-    "OT": "Oppfølging og tiltak",
-    "PE": "Pensjon",
-    "SB": "Saksbehandling",
-    "GA": "Flere statistikkområder",
-}
-
-
 class TableStatistikkbank(StrictModel):
+    stub: list[OracleIdentifier] | None = Field(
+        default=None,
+        description=(
+            "Kolonnene som definerer radoppsettet i Statistikkbanken. "
+            "Hvis hverken stub eller heading angis, brukes periodiseringskolonnen "
+            "etterfulgt av alle variabler."
+        ),
+    )
+    heading: list[OracleIdentifier] | None = Field(
+        default=None,
+        description=(
+            "Kolonnene som definerer kolonneoppsettet i Statistikkbanken. "
+            "Hvis hverken stub eller heading angis, settes heading til "
+            "'statistikkvariabel'."
+        ),
+    )
     subject: NonEmptyString = Field(
         description="Norsk tema på nivå 2 i menyhierarkiet."
     )
@@ -417,23 +433,93 @@ class Aggregate(StrictModel):
 
     @model_validator(mode="after")
     def validate_column_contract(self) -> Aggregate:
-        """Kontrollerer at dimensjoner og måltall har unike kolonner."""
-        columns = [variable.kolonne for variable in self.variabler]
+        """Kontrollerer dimensjoner, måltall og Statistikkbanken-oppsett."""
+        variabel_columns = [variable.kolonne for variable in self.variabler]
         tellepunkt_columns = [tellepunkt.kolonne for tellepunkt in self.tellepunkter]
-        if len(columns) != len(set(columns)):
+        if len(variabel_columns) != len(set(variabel_columns)):
             raise ConfigError("variabler kan ikke inneholde gjentatte kolonner")
         if len(tellepunkt_columns) != len(set(tellepunkt_columns)):
             raise ConfigError("tellepunkter kan ikke inneholde gjentatte kolonner")
-        if self.periodisering.kolonne in columns:
+        if self.periodisering.kolonne in variabel_columns:
             raise ConfigError("periodisering.kolonne kan ikke også være en variabel")
-        if any(column in columns for column in tellepunkt_columns):
+        if any(column in variabel_columns for column in tellepunkt_columns):
             raise ConfigError("tellepunkt kan ikke også være en variabel")
         if self.periodisering.kolonne in tellepunkt_columns:
             raise ConfigError("tellepunkt.kolonne kan ikke være periodisering.kolonne")
         if {"tellepunkt", "verdi"}.intersection(
-            [self.periodisering.kolonne, *columns, *tellepunkt_columns]
+            [self.periodisering.kolonne, *variabel_columns, *tellepunkt_columns]
         ):
             raise ConfigError("tellepunkt og verdi er reserverte kolonnenavn")
+
+        # Stub/heading må være periodisering eller variabler, eller "statistikkvariabel"
+        # kolonner må kun brukes i den ene eller den andre
+        valid_layout_columns = {
+            self.periodisering.kolonne,
+            *variabel_columns,
+            "statistikkvariabel",
+        }
+        stub_columns = self.statistikkbank.stub
+        heading_columns = self.statistikkbank.heading
+        for field in ("stub", "heading"):
+            layout_columns = getattr(self.statistikkbank, field)
+            if layout_columns is None:
+                continue
+
+            for column in layout_columns:
+                if column in tellepunkt_columns:
+                    raise ConfigError(
+                        f"statistikkbank.{field} kan ikke inneholde tellepunkter. "
+                        f"Ugyldig kolonne: {column!r}."
+                    )
+                if column not in valid_layout_columns:
+                    raise ConfigError(
+                        f"statistikkbank.{field} kan bare inneholde kolonner fra "
+                        "periodisering eller variabler, eller 'statistikkvariabel'. "
+                        f"Ugyldig kolonne: {column!r}."
+                    )
+
+                other_field = "heading" if field == "stub" else "stub"
+                other_columns = heading_columns if field == "stub" else stub_columns
+                if column in (other_columns or []):
+                    raise ConfigError(
+                        f"statistikkbank.{field} og statistikkbank.{other_field} kan ikke "
+                        f"inneholde de samme kolonnene. Kolonnen {column!r} finnes i begge."
+                    )
+
+        if stub_columns is None and heading_columns is None:
+            # sett defaults for stub and heading, hvis det mangler
+            # Da blir heading "statistikkvariabel" og stub en liste av variabler, som starter med periode
+            self.statistikkbank.stub = [self.periodisering.kolonne, *variabel_columns]
+            self.statistikkbank.heading = ["statistikkvariabel"]
+        else:
+            configured_columns = [*(stub_columns or []), *(heading_columns or [])]
+            required_columns = [
+                self.periodisering.kolonne,
+                *variabel_columns,
+                "statistikkvariabel",
+            ]
+            missing_columns = [
+                column for column in required_columns if column not in configured_columns
+            ]
+            if missing_columns:
+                missing = ", ".join(repr(column) for column in missing_columns)
+                message = (
+                    "statistikkbank.stub og statistikkbank.heading må samlet inneholde "
+                    "periodiseringskolonnen, alle variabler og 'statistikkvariabel' når "
+                    "minst ett av feltene er angitt. Mangler: "
+                    f"{missing}."
+                )
+                if (
+                    stub_columns is not None
+                    and heading_columns is None
+                    and "statistikkvariabel" in missing_columns
+                ):
+                    message += (
+                        " Bruk gjerne 'statistikkvariabel' som "
+                        "statistikkbank.heading."
+                    )
+                raise ConfigError(message)
+
         return self
 
     @model_validator(mode="after")
@@ -531,9 +617,9 @@ class Aggregate(StrictModel):
             else:
                 raise ConfigError(f"formula '{formula}' er ugyldig. Forventet en av '*+/:)', men fikk: {token!r}.")
         if parentheses:
-            raise ConfigError(f"formula '{formula}' er ugyldig. Ubalanserte parenteser i uttrykket: {expression!r}.")
+            raise ConfigError(f"formula '{formula}' er ugyldig. Ubalanserte parenteser i uttrykket..")
         if expect_column:
-            raise ConfigError(f"formula '{formula}' er ugyldig. Uttrykket kan ikke slutte med en '*+/:': {expression!r}.")
+            raise ConfigError(f"formula '{formula}' er ugyldig. Uttrykket kan ikke slutte med en '*+/:'.")
         return self
 
 

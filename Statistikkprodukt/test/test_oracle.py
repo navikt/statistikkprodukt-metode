@@ -20,6 +20,7 @@ from statistikkprodukt.oracle import (
     read_target_periods,
 )
 from statistikkprodukt.app.models import Kjorelogg, LasteResultat, TableMetadata
+from statistikkprodukt.app.testenv import ORACLE_PASSWORD
 from statistikkprodukt.oracle.utils import execute_sql, executemany_sql
 from test.test_config import configuration
 
@@ -238,8 +239,10 @@ def test_metadata_and_log_roundtrip_preserves_lobs_and_json(oracle_connection):
             oracle_connection, "SYSTEM", [aggregate], create_in_database=True
         )
         oracle.write_metadata_table(oracle_connection, "SYSTEM", aggregate, table_metadata)
+        oracle_connection.commit()
         table_metadata.table.navn = "Oppdatert"
         oracle.write_metadata_table(oracle_connection, "SYSTEM", aggregate, table_metadata)
+        oracle_connection.commit()
         oracle.write_log(oracle_connection, "SYSTEM", logg)
         oracle.write_log(oracle_connection, "SYSTEM", success)
 
@@ -531,7 +534,7 @@ def test_read_periods_rejects_non_text_period(oracle_connection):
         read_periods(oracle_connection, "select 2025 as periode from dual", "periode")
 
 
-def test_write_database_writes_column_comments_to_all_comments(
+def test_process_aggregate_writes_column_comments_to_all_comments(
         oracle_connection, monkeypatch
 ):
     config = configuration()
@@ -596,14 +599,13 @@ def test_write_database_writes_column_comments_to_all_comments(
                 "suppressed": [True],
             }
         )
-        kontroll_frame = frame.drop(columns="antall").assign(
-            tellepunkt="antall", verdi=10
-        )[["periode", "region", "tellepunkt", "verdi", "primary", "suppressed"]]
-        app._write_database(
+        monkeypatch.setattr(app, "_get_periods_to_load", lambda *a, **k: None)
+        monkeypatch.setattr(app, "_read_input", lambda *a, **k: frame[["periode", "region", "antall"]])
+        monkeypatch.setattr(app, "prikking", lambda data, *a: (data.copy(), frame.copy()))
+        app._process_aggregate(
             config,
             aggregate,
-            frame[["periode", "region", "antall"]],
-            kontroll_frame,
+            Path("dummy"),
             app.Transfer(
                 oracle_connection,
                 StorageOption.DB,
@@ -736,7 +738,8 @@ def test_full_relast_deletes_all_rows_before_insert(empty):
         cursor.executemany.assert_not_called()
     else:
         cursor.executemany.assert_called_once()
-    connection.commit.assert_called_once()
+    connection.commit.assert_not_called()
+    connection.rollback.assert_not_called()
 
 
 def test_insert_schema_errors_are_reported_by_oracle(oracle_connection):
@@ -902,6 +905,7 @@ def test_process_aggregate_only_masks_selected_periods(
                 f"INSERT INTO SYSTEM.{kontroll_table} VALUES (:1, :2, 'antall', :3, 1, 1)",
                 existing,
             )
+        oracle_connection.commit()
 
         app._process_aggregate(
             config,
@@ -999,3 +1003,241 @@ def test_process_aggregate_prikker_hvert_tellepunkt_og_navngir_kontroll(monkeypa
     assert kontroll["tellepunkt"].tolist() == ["antall", "antall", "kvinner", "kvinner"]
     assert kontroll["suppressed"].tolist() == [False, False, True, True]
     assert resultat.antall_prikket == 2
+
+
+@pytest.fixture
+def aggregate_load(monkeypatch, tmp_path):
+    config = configuration()
+    aggregate = config.aggregater[0]
+    connection = MagicMock()
+    transfer = app.Transfer(connection, StorageOption.DB, StorageOption.DB, tmp_path, tmp_path)
+    data = pd.DataFrame({"periode": ["2025M01"], "region": ["Oslo"], "antall": [10]})
+    monkeypatch.setattr(app, "_get_periods_to_load", lambda *a, **k: None)
+    monkeypatch.setattr(app, "_read_input", lambda *a, **k: data.copy())
+    monkeypatch.setattr(
+        app, "prikking", lambda frame, *a: (frame.copy(), frame.assign(primary=0, suppressed=0)),
+    )
+    monkeypatch.setattr(oracle, "read_metadata", lambda *a: TableMetadata.from_aggregate(aggregate))
+    for name in ("write_result", "write_metadata_table", "write_comments", "write_kontroll_comments"):
+        mock = MagicMock()
+        monkeypatch.setattr(oracle, name, mock)
+        connection.attach_mock(mock, name)
+    return config, aggregate, transfer
+
+
+def test_aggregate_commits_all_data_before_comments(aggregate_load, tmp_path):
+    config, aggregate, transfer = aggregate_load
+    result = app._process_aggregate(config, aggregate, tmp_path, transfer, dry_run=False)
+
+    assert result.metadata is not None
+    assert [call[0] for call in transfer.connection.mock_calls] == [
+        "write_result", "write_result", "write_metadata_table", "commit",
+        "write_comments", "write_kontroll_comments",
+    ]
+
+
+@pytest.mark.parametrize("stage", ["prepub", "kontroll", "metadata", "commit", "interruption"])
+def test_aggregate_rolls_back_before_commit(aggregate_load, tmp_path, stage):
+    config, aggregate, transfer = aggregate_load
+    error = KeyboardInterrupt() if stage == "interruption" else ValueError("Skriving feilet")
+    if stage in ("prepub", "kontroll", "interruption"):
+        oracle.write_result.side_effect = [None, error] if stage == "kontroll" else error
+    elif stage == "metadata":
+        oracle.write_metadata_table.side_effect = error
+    else:
+        transfer.connection.commit.side_effect = error
+
+    with pytest.raises(type(error)) as caught:
+        app._process_aggregate(config, aggregate, tmp_path, transfer, dry_run=False)
+    assert caught.value is error
+    transfer.connection.rollback.assert_called_once()
+    assert transfer.connection.commit.call_count == (1 if stage == "commit" else 0)
+    oracle.write_comments.assert_not_called()
+    oracle.write_kontroll_comments.assert_not_called()
+
+
+def test_rollback_failure_discards_connection_and_preserves_error(aggregate_load, monkeypatch, tmp_path):
+    config, aggregate, transfer = aggregate_load
+    connection = transfer.connection
+    error = ValueError("Skriving feilet")
+    oracle.write_result.side_effect = error
+    connection.rollback.side_effect = RuntimeError("Tilbakerulling feilet")
+    connection.close.side_effect = RuntimeError("Lukking feilet")
+    monkeypatch.setattr(app.Transfer, "from_options", lambda *a, **k: transfer)
+    monkeypatch.setattr(app, "require_compatible_r_package_interactive", lambda **k: None)
+    logg = Kjorelogg({}, "db", "db", config.aggregater, "test")
+    monkeypatch.setattr(app, "_initialize_kjorelogg", lambda *a: logg)
+
+    with pytest.raises(ValueError) as caught:
+        app.last(config, tmp_path, StorageOption.DB, StorageOption.DB, tmp_path, tmp_path)
+    assert caught.value is error
+    assert transfer.connection is None
+    connection.close.assert_called_once()
+    connection.commit.assert_not_called()
+    connection.cursor.assert_not_called()
+    assert logg.status == "FEILET"
+
+
+@pytest.mark.parametrize("comment_writer", ["write_comments", "write_kontroll_comments"])
+def test_comment_failure_reports_committed_data(aggregate_load, tmp_path, comment_writer):
+    config, aggregate, transfer = aggregate_load
+    error = ValueError("Kommentar feilet")
+    getattr(oracle, comment_writer).side_effect = error
+
+    with pytest.raises(RuntimeError, match=f"{aggregate.tabell}.*allerede lagret og committet") as caught:
+        app._process_aggregate(config, aggregate, tmp_path, transfer, dry_run=False)
+    assert caught.value.__cause__ is error
+    transfer.connection.commit.assert_called_once()
+    transfer.connection.rollback.assert_not_called()
+
+
+def test_post_commit_interruption_does_not_roll_back(aggregate_load, tmp_path):
+    config, aggregate, transfer = aggregate_load
+    oracle.write_comments.side_effect = KeyboardInterrupt()
+    with pytest.raises(KeyboardInterrupt):
+        app._process_aggregate(config, aggregate, tmp_path, transfer, dry_run=False)
+    transfer.connection.commit.assert_called_once()
+    transfer.connection.rollback.assert_not_called()
+
+
+@pytest.mark.parametrize("target,dry_run", [
+    (StorageOption.DB, True), (StorageOption.CSV, False), (StorageOption.CSV, True),
+])
+def test_non_database_writes_do_not_manage_transactions(aggregate_load, monkeypatch, tmp_path, target, dry_run):
+    config, aggregate, transfer = aggregate_load
+    transfer.target = target
+    monkeypatch.setattr(app, "_write_output", lambda *a, **k: None)
+    app._process_aggregate(config, aggregate, tmp_path, transfer, dry_run=dry_run)
+    transfer.connection.commit.assert_not_called()
+    transfer.connection.rollback.assert_not_called()
+    oracle.write_comments.assert_not_called()
+
+
+@pytest.mark.parametrize("failure", ["metadata", "comments"])
+def test_last_preserves_earlier_aggregate_and_logs_failure(aggregate_load, monkeypatch, tmp_path, failure):
+    config, aggregate, transfer = aggregate_load
+    config.aggregater = [
+        aggregate,
+        aggregate.model_copy(update={"id": "21001", "tabell": "second"}),
+        aggregate.model_copy(update={"id": "21002", "tabell": "third"}),
+    ]
+    monkeypatch.setattr(app.Transfer, "from_options", lambda *a, **k: transfer)
+    monkeypatch.setattr(app, "require_compatible_r_package_interactive", lambda **k: None)
+    logg = Kjorelogg({}, "db", "db", config.aggregater, "test")
+    monkeypatch.setattr(app, "_initialize_kjorelogg", lambda *a: logg)
+    error = ValueError("Skriving feilet")
+    if failure == "metadata":
+        oracle.write_metadata_table.side_effect = [None, error]
+    else:
+        oracle.write_comments.side_effect = [None, error]
+
+    with pytest.raises(ValueError if failure == "metadata" else RuntimeError):
+        app.last(config, tmp_path, StorageOption.DB, StorageOption.DB, tmp_path, tmp_path)
+
+    assert [result.tabell for result in logg.resultater] == [aggregate.tabell]
+    assert logg.status == "FEILET"
+    assert transfer.connection.write_metadata_table.call_count == 2
+    assert transfer.connection.commit.call_count == (2 if failure == "metadata" else 3)
+    assert transfer.connection.rollback.call_count == (1 if failure == "metadata" else 0)
+    log_insert = transfer.connection.cursor.return_value.__enter__.return_value.executemany
+    log_insert.assert_called_once()
+    assert {row["status"] for row in log_insert.call_args.args[1]} == {"FEILET"}
+    if failure == "comments":
+        assert "allerede lagret og committet" in logg.feilmelding
+    names = [call[0] for call in transfer.connection.mock_calls]
+    if failure == "metadata":
+        assert names.index("rollback") < names.index("cursor")
+
+
+def test_failed_result_insert_leaves_transaction_to_caller():
+    connection = MagicMock()
+    connection.cursor.return_value.__enter__.return_value.executemany.side_effect = ValueError("Innsetting feilet")
+    with pytest.raises(ValueError, match="Innsetting feilet"):
+        write_result(connection, "TEST", configuration().aggregater[0], "prepub",
+                     pd.DataFrame({"periode": ["2025M01"], "antall": [10]}))
+    connection.commit.assert_not_called()
+    connection.rollback.assert_not_called()
+
+
+@pytest.mark.parametrize("full_relast", [False, True])
+@pytest.mark.parametrize("failure", ["kontroll", "metadata", "comments"])
+def test_aggregate_atomicity_in_oracle(oracle_connection, monkeypatch, tmp_path, full_relast, failure):
+    # Prepare a real Oracle target and deterministic masking output.
+    config = configuration()
+    config.connection.schema_name = "SYSTEM"
+    aggregate = config.aggregater[0]
+    aggregate.tabell = f"tx_test_{uuid4().hex[:12]}"
+    transfer = app.Transfer(oracle_connection, StorageOption.DB, StorageOption.DB, tmp_path, tmp_path)
+    data = pd.DataFrame({"periode": ["2025M01"], "region": ["Oslo"], "antall": [10]})
+    monkeypatch.setattr(app, "_get_periods_to_load", lambda *a, **k: None)
+    monkeypatch.setattr(app, "_read_input", lambda *a, **k: data.copy())
+    monkeypatch.setattr(app, "prikking", lambda frame, *a: (frame.copy(), frame.assign(primary=0, suppressed=0)))
+    monkeypatch.setattr(oracle, "read_metadata", lambda *a: TableMetadata.from_aggregate(aggregate))
+    tables = [aggregate.prepub_tabell, aggregate.kontroll_tabell, aggregate.meta_tabell]
+
+    # Observe committed state from a separate session.
+    with oracledb.connect(user=oracle_connection.username, password=ORACLE_PASSWORD, dsn=oracle_connection.dsn) as observer:
+        def contents():
+            result = []
+            with observer.cursor() as cursor:
+                for table in tables:
+                    cursor.execute(f"SELECT * FROM SYSTEM.{table} ORDER BY 1, 2")
+                    result.append(cursor.fetchall())
+                cursor.execute(
+                    "SELECT comments FROM all_tab_comments WHERE owner='SYSTEM' AND table_name=:1",
+                    [aggregate.prepub_tabell.upper()],
+                )
+                result.append(cursor.fetchone()[0])
+            return result
+
+        try:
+            # Seed a baseline with constraints that can fail each write stage.
+            with oracle_connection.cursor() as cursor:
+                cursor.execute(
+                    f"CREATE TABLE SYSTEM.{tables[0]} (periode VARCHAR2(7), region VARCHAR2(100), "
+                    "antall NUMBER, dvh_lastet_tid DATE DEFAULT SYSDATE NOT NULL)"
+                )
+                cursor.execute(
+                    f"CREATE TABLE SYSTEM.{tables[1]} (periode VARCHAR2(7), region VARCHAR2(100), "
+                    "tellepunkt VARCHAR2(128), verdi NUMBER CHECK (verdi <> 20), primary NUMBER(1), "
+                    "suppressed NUMBER(1), dvh_lastet_tid DATE DEFAULT SYSDATE NOT NULL)"
+                )
+                cursor.execute(oracle.create_meta_table_statement("SYSTEM", tables[2]))
+                cursor.execute(f"ALTER TABLE SYSTEM.{tables[2]} ADD CHECK (value <> 'Changed')")
+
+            app._process_aggregate(config, aggregate, tmp_path, transfer, dry_run=False)
+            baseline = contents()
+            assert len(baseline[0]) == len(baseline[1]) == 1
+            assert baseline[2]
+
+            # Change the input or metadata to trigger the selected failure.
+            aggregate.innhold = "Updated content"
+            data["antall"] = 20 if failure == "kontroll" else 30
+            if failure == "metadata":
+                aggregate.navn = "Changed"
+            elif failure == "comments":
+                def invalid_comment(connection, schema, table, *args):
+                    with connection.cursor() as cursor:
+                        cursor.execute(f"COMMENT ON COLUMN {schema}.{table}.missing_column IS 'invalid'")
+                monkeypatch.setattr(oracle, "write_kontroll_comments", invalid_comment)
+
+            # Data failures roll back; a comment failure happens after commit.
+            with pytest.raises(RuntimeError if failure == "comments" else oracledb.DatabaseError):
+                app._process_aggregate(config, aggregate, tmp_path, transfer,
+                                       full_relast=full_relast, dry_run=False)
+            current = contents()
+            if failure == "comments":
+                # The data and metadata commit survives a later DDL error.
+                assert current[0][0][2] == 30
+                assert current[1][0][3] == 30
+                assert any(row[1] == "CONTENTS" and row[4] == "Updated content" for row in current[2])
+            else:
+                # Failed DML leaves every table and the comment baseline intact.
+                assert current == baseline
+        finally:
+            # Remove only this test's uniquely named objects.
+            oracle_connection.rollback()
+            with oracle_connection.cursor() as cursor:
+                for table in tables:
+                    if oracle.table_exists(oracle_connection, "SYSTEM", table):
+                        cursor.execute(f"DROP TABLE SYSTEM.{table} PURGE")

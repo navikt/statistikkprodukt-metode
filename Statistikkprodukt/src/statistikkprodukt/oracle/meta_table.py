@@ -132,6 +132,11 @@ def _px_rows(rows: _Rows, aggregate: Aggregate, metadata: TableMetadata, aggrega
     last_updated_str = "" if aggregate_last_updated is None else aggregate_last_updated.strftime("%Y-%m-%d %H:%M:%S")
     rows.add("PX", "LAST-UPDATED", last_updated_str, None)
 
+    for variable in aggregate.variabler:
+        if variable.statistikkbank.sq == 0:
+            column = _column_name(variable.kolonne)
+            rows.add("PX", f"ELIMINATION({column})", "I alt", None)
+
     for contact in statistikkbank_config.ekstra_kontakter:
         parts = [
             contact.navn,
@@ -148,9 +153,26 @@ def _px_rows(rows: _Rows, aggregate: Aggregate, metadata: TableMetadata, aggrega
 
 def _cs_rows(rows: _Rows, aggregate: Aggregate) -> None:
     """Mapper metadata for variabler og tellepunkter til CS-rader"""
-    stub_columns = [_column_name(variable.kolonne) for variable in aggregate.variabler]
-    stub_columns.append(_column_name(aggregate.periodisering.kolonne))
-    rows.add("CS", "STUB", ",".join(_column_name(column) for column in stub_columns), None)
+
+    def layout_value(columns: list[str]) -> str:
+        return ",".join(
+            "STAT_VAR" if column == "statistikkvariabel" else _column_name(column)
+            for column in columns
+        )
+
+    stub_columns = aggregate.statistikkbank.stub
+    heading_columns = aggregate.statistikkbank.heading
+    if not stub_columns and not heading_columns:
+        stub_columns = [
+            variable.kolonne for variable in aggregate.variabler
+        ] + [aggregate.periodisering.kolonne] + ["statistikkvariabel"]
+
+    if stub_columns:
+        rows.add("CS", "STUB", layout_value(stub_columns), None)
+
+    if heading_columns:
+        rows.add("CS", "HEADING", layout_value(heading_columns), None)
+
     rows.add("CS", "TIMEVAL", _column_name(aggregate.periodisering.kolonne), None)
 
     data_by_tellepunkt = []
@@ -247,7 +269,7 @@ def write_metadata_table(
         aggregate: Aggregate,
         metadata: TableMetadata,
 ) -> None:
-    """Overskriver hele {tabell}_meta med gjeldende metadata i én transaksjon."""
+    """Overskriver {tabell}_meta; kaller må committe eller rulle tilbake."""
 
     table = f"{validate_identifier(schema)}.{validate_identifier(aggregate.meta_tabell)}"
     aggregate_last_updated = read_aggregate_last_updated(connection, schema, aggregate)
@@ -263,11 +285,8 @@ def write_metadata_table(
             executemany_sql(
                 cursor, f"INSERT INTO {table} ({names}) VALUES ({binds})", rows
             )
-
-        connection.commit()
     except Exception as exc:
-        LOGGER.debug("Feil ved skriving av %s; ruller tilbake: %r.", table, exc)
-        connection.rollback()
+        LOGGER.debug("Feil ved skriving av %s: %r.", table, exc)
         if (
                 isinstance(exc, oracledb.DatabaseError)
                 and exc.args

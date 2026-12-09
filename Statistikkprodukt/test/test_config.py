@@ -80,6 +80,91 @@ def test_statistikkbank_section_is_required():
         Configuration.model_validate(config)
 
 
+@pytest.mark.parametrize("field", ["stub", "heading"])
+def test_statistikkbank_layout_accepts_period_variable_and_stat_var(field):
+    config = configuration().model_dump(by_alias=True)
+    other_field = "heading" if field == "stub" else "stub"
+    config["aggregater"][0]["statistikkbank"][other_field] = None
+    config["aggregater"][0]["statistikkbank"][field] = [
+        "PERIODE",
+        "REGION",
+        "STATISTIKKVARIABEL",
+    ]
+
+    aggregate = Configuration.model_validate(config).aggregater[0]
+
+    assert getattr(aggregate.statistikkbank, field) == [
+        "periode",
+        "region",
+        "statistikkvariabel",
+    ]
+
+
+def test_statistikkbank_layout_defaults():
+    aggregate = configuration().aggregater[0]
+
+    assert aggregate.statistikkbank.stub == ["periode", "region"]
+    assert aggregate.statistikkbank.heading == ["statistikkvariabel"]
+
+
+@pytest.mark.parametrize("field", ["stub", "heading"])
+@pytest.mark.parametrize("column", ["antall", "ukjent"])
+def test_statistikkbank_layout_rejects_tellepunkt_and_unknown_columns(field, column):
+    config = configuration().model_dump(by_alias=True)
+    config["aggregater"][0]["statistikkbank"]["stub"] = None
+    config["aggregater"][0]["statistikkbank"]["heading"] = None
+    config["aggregater"][0]["statistikkbank"][field] = [column]
+
+    with pytest.raises(ValidationError, match=f"statistikkbank\\.{field}"):
+        Configuration.model_validate(config)
+
+
+def test_statistikkbank_layout_rejects_duplicate():
+    config = configuration().model_dump(by_alias=True)
+    config["aggregater"][0]["statistikkbank"]["heading"] = ["region"]
+    config["aggregater"][0]["statistikkbank"]["stub"] = ["region"]
+
+    with pytest.raises(ValidationError, match="Kolonnen 'region' finnes i begge"):
+        Configuration.model_validate(config)
+
+
+def test_statistikkbank_layout_missing_period():
+    config = configuration().model_dump(by_alias=True)
+    config["aggregater"][0]["statistikkbank"]["stub"] = None
+    config["aggregater"][0]["statistikkbank"]["heading"] = ["region"]
+
+    with pytest.raises(
+        ValidationError,
+        match="Mangler: 'periode', 'statistikkvariabel'",
+    ):
+        Configuration.model_validate(config)
+
+
+def test_statistikkbank_stub_missing_stat_var_suggests_heading():
+    config = configuration().model_dump(by_alias=True)
+    config["aggregater"][0]["statistikkbank"]["stub"] = ["periode", "region"]
+    config["aggregater"][0]["statistikkbank"]["heading"] = None
+
+    with pytest.raises(
+        ValidationError,
+        match="Mangler: 'statistikkvariabel'.*Bruk gjerne 'statistikkvariabel' som "
+        "statistikkbank.heading",
+    ):
+        Configuration.model_validate(config)
+
+
+def test_statistikkbank_layout_reports_missing_variable():
+    config = configuration().model_dump(by_alias=True)
+    config["aggregater"][0]["statistikkbank"]["stub"] = [
+        "periode",
+        "statistikkvariabel",
+    ]
+    config["aggregater"][0]["statistikkbank"]["heading"] = None
+
+    with pytest.raises(ValidationError, match="Mangler: 'region'"):
+        Configuration.model_validate(config)
+
+
 @pytest.mark.parametrize(
     ("field", "value"),
     [
@@ -258,9 +343,9 @@ def test_aggregate_formula_must_start_with_tilde(formula):
         ("", "Strengen kan ikke være tom"),
         ("~", "må inneholde et uttrykk etter ~"),
         ("~ ()", "Forventet kolonnenavn eller '(', men fikk: ')'"),
-        ("~ (region", "Ubalanserte parenteser i uttrykket: ' (region'."),
+        ("~ (region", "Ubalanserte parenteser i uttrykket."),
         ("~ region)", "Forventet en av '*+/:)', men fikk: ')'"),
-        ("~ region +", "Uttrykket kan ikke slutte med en '*+/:': ' region +'."),
+        ("~ region +", "Uttrykket kan ikke slutte med en '*+/:'."),
         ("~ * region", "Forventet kolonnenavn eller '(', men fikk: '*'"),
         ("~ region periode", "Forventet en av '*+/:)', men fikk: 'periode'"),
         ("~ region (periode)", "Forventet en av '*+/:)', men fikk: '('"),
@@ -322,6 +407,8 @@ def test_aggregate_rejects_invalid_formula(formula, message):
 def test_aggregate_formula_uses_configured_column_names():
     config = configuration().model_dump(by_alias=True)
     aggregate = config["aggregater"][0]
+    aggregate["statistikkbank"]["stub"] = None
+    aggregate["statistikkbank"]["heading"] = None
     aggregate["periodisering"]["kolonne"] = "maaned"
     aggregate["variabler"] = [{"kolonne": "alder"}, {"kolonne": "kjonn"}]
     aggregate["formula"] = "~ maaned * (alder + kjonn)"
@@ -366,7 +453,7 @@ def test_aggregate_id_integer_is_converted_to_string():
 
 @pytest.mark.parametrize("agg_id", [
     "00000", "00001", "09999", "0", "0000", "000000", "10000", "19999",
-    "NAV00001", "NAV21000", "nav21000", "23000",
+    "NAV00001", "NAV21000", "nav21000", "22000", "22999", "23000",
 ])
 @pytest.mark.parametrize("allow_development_id", [False, True])
 def test_aggregate_id_validation_only_bypasses_development_id(agg_id, allow_development_id):
@@ -381,7 +468,7 @@ def test_aggregate_id_validation_only_bypasses_development_id(agg_id, allow_deve
             Configuration.model_validate(config, context=context)
 
 
-@pytest.mark.parametrize("agg_id", ["20000", "22999"])
+@pytest.mark.parametrize("agg_id", ["20000", "21999"])
 def test_aggregate_id_accepts_range_boundaries(agg_id):
     config = configuration().model_dump(by_alias=True)
     config["aggregater"][0]["id"] = agg_id
@@ -883,7 +970,7 @@ def test_resolve_terminal_reference(monkeypatch):
     monkeypatch.setattr(loader.getpass, "getpass", getpass)
 
     assert resolve_config("password", "terminal://", password=True) == "secret"
-    getpass.assert_called_once_with("Tast inn verdien for password: ")
+    getpass.assert_called_once_with("Tast inn verdien for password: ", echo_char="*")
 
 
 def test_resolve_terminal_reference_requires_tty(monkeypatch):

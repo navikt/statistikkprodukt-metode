@@ -7,7 +7,7 @@ import pandas as pd
 import pytest
 import statistikkprodukt.app.last as app
 from statistikkprodukt import csv, oracle
-from statistikkprodukt.app.models import LasteResultat
+from statistikkprodukt.app.models import LasteResultat, TableMetadata
 from statistikkprodukt.config import IncrementalMode, StorageOption
 from test.test_config import configuration
 
@@ -316,10 +316,10 @@ def test_process_selects_periods_before_reading(monkeypatch, tmp_path, periods):
     data = pd.DataFrame({"periode": ['2025M02'], "region": ["Oslo"], "antall": [2]})
     calls.select.return_value = periods
     calls.read.return_value = data
+    calls.write.return_value = TableMetadata.from_aggregate(aggregate)
     monkeypatch.setattr(app, "_get_periods_to_load", calls.select)
     monkeypatch.setattr(app, "_read_input", calls.read)
     monkeypatch.setattr(app, "_write_output", calls.write)
-    monkeypatch.setattr(oracle, "read_metadata", MagicMock())
     mask = MagicMock(return_value=(data.copy(), data.assign(primary=True, suppressed=True)))
     monkeypatch.setattr(app, "prikking", mask)
 
@@ -348,7 +348,7 @@ def test_process_passes_full_relast_to_read_and_write(monkeypatch, tmp_path):
     data = pd.DataFrame({"periode": ["2025M02"], "region": ["Oslo"], "antall": [2]})
     select = MagicMock(return_value=None)
     read = MagicMock(return_value=data)
-    write = MagicMock()
+    write = MagicMock(return_value=TableMetadata.from_aggregate(aggregate))
     monkeypatch.setattr(app, "_get_periods_to_load", select)
     monkeypatch.setattr(app, "_read_input", read)
     monkeypatch.setattr(app, "_write_output", write)
@@ -453,11 +453,40 @@ def test_oracle_rejects_invalid_period_formats(period, read_distinct):
     connection, cursor = query_connection()
     cursor.fetchall.return_value = [(period,)] if read_distinct else [(period, "Oslo", 10)]
 
-    with pytest.raises(ValueError, match="Ugyldig periode"):
+    expected_error = (
+        "NULL-verdier" if period is None and not read_distinct else "Ugyldig periode"
+    )
+    with pytest.raises(ValueError, match=expected_error):
         if read_distinct:
             oracle.read_periods(connection, "select periode from kilde", "periode")
         else:
             oracle.read_query(connection, "select * from kilde", configuration().aggregater[0])
+
+
+@pytest.mark.parametrize(
+    ("period", "region"),
+    [
+        (None, "Oslo"),
+        ("2025M01", None),
+    ],
+)
+def test_read_query_rejects_null_period_and_variables(period, region):
+    connection, cursor = query_connection()
+    cursor.fetchall.return_value = [(period, region, 10)]
+
+    with pytest.raises(ValueError, match="Variablen .* inneholder NULL-verdier"):
+        oracle.read_query(connection, "select * from kilde", configuration().aggregater[0])
+
+
+def test_read_query_allows_null_tellepunkt():
+    connection, cursor = query_connection()
+    cursor.fetchall.return_value = [("2025M01", "Oslo", None)]
+
+    frame = oracle.read_query(
+        connection, "select * from kilde", configuration().aggregater[0]
+    )
+
+    assert pd.isna(frame.loc[0, "antall"])
 
 
 @pytest.mark.parametrize("periods", [None, [], ["2025M01"], ["x') OR 1=1 --"]])

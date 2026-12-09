@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from uuid import uuid4
 
+import oracledb
 import pytest
 from oracledb.connection import Connection
 
@@ -384,15 +385,54 @@ def test_e2e_inkrementell_uten_nye_rader(e2e, strategi):
 
 
 @pytest.mark.parametrize("strategi", [LEGG_TIL, OVERSKRIV])
-def test_e2e_full_relast(e2e, strategi):
+@pytest.mark.parametrize("kilde", [KILDE_ENDRET, []])
+def test_e2e_full_relast(e2e, strategi, kilde):
     """Full relast erstatter hele innholdet, også perioder som er fjernet fra kilden."""
     e2e.konfigurer(strategi, KILDE_START)
     e2e.kjor_last()
 
-    e2e.sett_kilde_data(KILDE_ENDRET)
+    e2e.sett_kilde_data(kilde)
     e2e.kjor_last(full_relast=True)
 
-    e2e.assert_innhold(KILDE_ENDRET)
+    e2e.assert_innhold(kilde)
+
+
+@pytest.mark.parametrize("failure", ["metadata", "comments"])
+def test_e2e_failed_load_logs_after_transaction(e2e, monkeypatch, failure):
+    e2e.konfigurer(OVERSKRIV, KILDE_START)
+    e2e.kjor_last()
+    baseline_metadata = e2e.les_meta_tabell()
+    e2e.sett_kilde_data(KILDE_ENDRET)
+
+    if failure == "metadata":
+        original = oracle.write_metadata_table
+
+        def fail_metadata(connection, schema, aggregate, metadata):
+            original(connection, schema, aggregate, metadata)
+            with connection.cursor() as cursor:
+                cursor.execute(f"INSERT INTO {schema}.{aggregate.meta_tabell} (missing_column) VALUES (1)")
+        monkeypatch.setattr(oracle, "write_metadata_table", fail_metadata)
+    else:
+        def fail_comments(connection, schema, table, *args):
+            with connection.cursor() as cursor:
+                cursor.execute(f"COMMENT ON COLUMN {schema}.{table}.missing_column IS 'invalid'")
+        monkeypatch.setattr(oracle, "write_kontroll_comments", fail_comments)
+
+    with pytest.raises(oracledb.DatabaseError if failure == "metadata" else RuntimeError):
+        e2e.kjor_last(full_relast=True)
+
+    e2e.assert_innhold(KILDE_START if failure == "metadata" else KILDE_ENDRET)
+    if failure == "metadata":
+        assert e2e.les_meta_tabell() == baseline_metadata
+    logs = e2e.les_logg_tabell()
+    assert sorted(row[0] for row in logs) == ["FEILET", "OK"]
+    [(message,)] = e2e._hent(
+        f"SELECT feilmelding FROM {SCHEMA}.{oracle.LOG_TABLE} WHERE tabell=:tabell AND status='FEILET'",
+        tabell=e2e.aggregate_table,
+    )
+    message = message.read() if hasattr(message, "read") else message
+    if failure == "comments":
+        assert "allerede lagret og committet" in message
 
 
 @pytest.mark.parametrize("strategi", [LEGG_TIL, OVERSKRIV])

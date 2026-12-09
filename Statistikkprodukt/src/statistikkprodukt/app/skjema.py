@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+from collections import defaultdict
 from pathlib import Path
 
 import oracledb
@@ -49,8 +50,9 @@ def create_tables(
             LOGGER.debug("Mangler tabeller for %s: %s.", aggregate.tabell, [name for name, _ in missing])
             metadata = oracle.read_metadata(connection, schema, aggregate)
             sql = _read_sql(aggregate, config_directory)
-            statements = []
+            statements_by_table = defaultdict(list)
             for table_name, is_kontroll_tabell in missing:
+                statements = statements_by_table[table_name]
                 if is_kontroll_tabell:
                     statements.append(
                         oracle.create_kontroll_table_statement(
@@ -82,8 +84,10 @@ def create_tables(
 
             if create_in_database:
                 with connection.cursor() as cursor:
-                    for statement in statements:
-                        execute_sql(cursor, statement)
+                    for table_name, statements in statements_by_table.items():
+                        LOGGER.info("Oppretter tabellen %s.%s.", schema, table_name)
+                        for statement in statements:
+                            execute_sql(cursor, statement)
 
                 # fail if any column that's supposed to be a string is not a string
                 for table_name, is_kontroll_tabell in missing:
@@ -96,10 +100,6 @@ def create_tables(
                     oracle.validate_string_columns(
                         connection, schema, table_name, string_columns
                     )
-                LOGGER.info(
-                    "Opprettet tabellene %s.",
-                    ", ".join(f"{schema}.{name}" for name, _ in missing),
-                )
             else:
                 print(";\n".join(statements) + ";")
     finally:
@@ -139,8 +139,8 @@ def _create_log_and_meta_tables(
             if table_name in existing:
                 LOGGER.info("Tabellen %s.%s finnes allerede; hopper over.", schema, table_name)
             elif create_in_database:
+                LOGGER.info("Oppretter tabellen %s.%s.", schema, table_name)
                 for statement in table_statements:
                     execute_sql(cursor, statement)
-                LOGGER.info("Opprettet tabellen %s.%s.", schema, table_name)
             else:
                 print(";\n".join(table_statements) + ";")

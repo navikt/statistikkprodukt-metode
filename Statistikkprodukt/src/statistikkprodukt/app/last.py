@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import logging
+import os
+import re
 from pathlib import Path
 
 import oracledb
@@ -131,10 +133,28 @@ def _select_aggregates(
     return aggregates
 
 
+def _knast_warn_if_ident_mismatch(user: str):
+    # om vi kjører i KNAST, ta en sjekk om vi bruker personlig bruker for å koble til
+    workstation_name = os.getenv("WORKSTATION_NAME")
+    if not workstation_name:
+        return
+
+    ident_regexp = r"[A-Za-z][0-9]{6}"
+    if not re.fullmatch(ident_regexp, workstation_name):
+        return
+
+    if workstation_name.upper() not in user.upper():
+        LOGGER.warning(
+            "KNAST ident %s er ikke brukt i database tilkobling (%s)",
+            workstation_name.upper(), user.upper()
+        )
+
+
 def _connect(configuration: Configuration) -> oracledb.Connection:
     """Oppretter Oracle-tilkobling bare når kilden eller målet trenger den."""
     LOGGER.debug("Kobler til Oracle (skjema=%s).", configuration.connection.schema_name)
     user = resolve_config("user", configuration.connection.user)
+    _knast_warn_if_ident_mismatch(user)
     password = resolve_config(
         "password",
         configuration.connection.password.get_secret_value(),
@@ -150,6 +170,72 @@ def _connect(configuration: Configuration) -> oracledb.Connection:
 
 
 def _process_aggregate(
+        configuration: Configuration,
+        aggregate: Aggregate,
+        config_directory: Path,
+        transfer: Transfer,
+        *,
+        selected_periods: list[str] | None = None,
+        full_relast: bool = False,
+        dry_run: bool,
+) -> LasteResultat:
+    """Lagrer ett aggregat i én transaksjon, deretter oppdateres kommentarer.
+
+    Tilkoblingen må ikke ha andre ucommittede endringer.
+    """
+    connection = transfer.connection if transfer.target == StorageOption.DB and not dry_run else None
+    try:
+        resultat = _load_aggregate(
+            configuration, aggregate, config_directory, transfer,
+            selected_periods=selected_periods, full_relast=full_relast, dry_run=dry_run,
+        )
+        if connection is not None:
+            assert resultat.metadata is not None
+            connection.commit()
+    except BaseException:
+        if connection is not None:
+            try:
+                connection.rollback()
+            except BaseException:
+                LOGGER.exception("Kunne ikke rulle tilbake aggregatet %s.", aggregate.tabell)
+                transfer.connection = None
+                try:
+                    connection.close()
+                except BaseException:
+                    LOGGER.exception("Kunne ikke lukke databasetilkoblingen etter feil.")
+        raise
+
+    # Oracle-kommentarer er DDL og må kjøres etter datatransaksjonen.
+    if connection is not None:
+        try:
+            _write_database_comments(
+                connection, configuration.connection.schema_name, aggregate, resultat.metadata,
+            )
+        except Exception as exc:
+            raise RuntimeError(
+                f"Data for aggregatet {aggregate.tabell} er allerede lagret og committet, "
+                "men kommentarene kunne ikke oppdateres fullstendig. "
+                "Dataene kan ikke rulles tilbake."
+            ) from exc
+
+    LOGGER.info(
+        ("%(id)s: Lastet "
+         "%(antall_perioder)d perioder, "
+         "%(antall_rader)d rader, "
+         "%(antall_prikket)d prikket, "
+         "derav %(antall_primaerprikket)d primærprikket."),
+        {
+            "id": aggregate.id,
+            "antall_perioder": len(resultat.perioder),
+            "antall_rader": resultat.antall_rader,
+            "antall_primaerprikket": resultat.antall_primaerprikket,
+            "antall_prikket": resultat.antall_prikket,
+        },
+    )
+    return resultat
+
+
+def _load_aggregate(
         configuration: Configuration,
         aggregate: Aggregate,
         config_directory: Path,
@@ -248,21 +334,6 @@ def _process_aggregate(
         antall_prikket=int(kontroll["suppressed"].sum()),
         metadata=None,
     )
-    LOGGER.info(
-        ("%(id)s: Lastet "
-         "%(antall_perioder)d perioder, "
-         "%(antall_rader)d rader, "
-         "%(antall_prikket)d prikket, "
-         "derav %(antall_primaerprikket)d primærprikket."),
-        {
-            "id": aggregate.id,
-            "antall_perioder": len(perioder),
-            "antall_rader": resultat.antall_rader,
-            "antall_primaerprikket": resultat.antall_primaerprikket,
-            "antall_prikket": resultat.antall_prikket,
-        }
-    )
-
     metadata = _write_output(
         configuration,
         aggregate,
@@ -380,11 +451,16 @@ def _fetch_periods(
         data = csv.read_csv(directory, aggregate)
         available = set(data[aggregate.periodisering.kolonne].dropna())
     else:
-        available = oracle.read_periods(
-            transfer.connection,
-            _read_sql(aggregate, config_directory),
-            aggregate.periodisering.kolonne,
-        )
+        sql_text = _read_sql(aggregate, config_directory)
+        try:
+            available = oracle.read_periods(
+                transfer.connection,
+                sql_text,
+                aggregate.periodisering.kolonne,
+            )
+        except (ValueError, oracledb.DatabaseError) as exc:
+            sql_file_path = (config_directory / aggregate.sporring_sql).resolve()
+            raise type(exc)(f"Ved prosessering av {sql_file_path}: {exc}") from exc
 
     existing = oracle.read_target_periods(
         transfer.connection, configuration.connection.schema_name, aggregate
@@ -426,9 +502,13 @@ def _read_input(
             raise RuntimeError("Databasetilkobling mangler.")
 
         sql_text = _read_sql(aggregate, config_directory)
-        return oracle.read_query(
-            transfer.connection, sql_text, aggregate, periods_to_load=periods_to_load
-        )
+        try:
+            return oracle.read_query(
+                transfer.connection, sql_text, aggregate, periods_to_load=periods_to_load
+            )
+        except (ValueError, oracledb.DatabaseError) as exc:
+            sql_file_path = (config_directory / aggregate.sporring_sql).resolve()
+            raise type(exc)(f"Ved prosessering av {sql_file_path}: {exc}") from exc
 
 
 def _write_output(
@@ -509,7 +589,7 @@ def _write_database(
         full_relast: bool = False,
         dry_run: bool,
 ) -> TableMetadata | None:
-    """Skriver prepub- og kontrolltabellen til Oracle."""
+    """Skriver data og metadata til Oracle i kallers transaksjon."""
     schema = configuration.connection.schema_name
     connection = transfer.connection
     results = [
@@ -560,19 +640,21 @@ def _write_database(
             dry_run=dry_run,
         )
 
-    for table_name, frame in results:
-        if not dry_run:
-            assert metadata is not None
-            LOGGER.info("Oppdaterer kommentarer for %s.", table_name)
-            if table_name == aggregate.kontroll_tabell:
-                oracle.write_kontroll_comments(
-                    connection, schema, table_name, aggregate, metadata
-                )
-            else:
-                oracle.write_comments(connection, schema, table_name, metadata)
-
     if not dry_run:
         assert metadata is not None
         LOGGER.info("Oppdaterer metadatatabellen %s.", aggregate.meta_tabell)
         oracle.write_metadata_table(connection, schema, aggregate, metadata)
     return metadata
+
+
+def _write_database_comments(
+        connection: oracledb.Connection,
+        schema: str,
+        aggregate: Aggregate,
+        metadata: TableMetadata,
+) -> None:
+    """Oppdaterer Oracle-kommentarer etter at aggregatdata er committet."""
+    LOGGER.info("Oppdaterer kommentarer for %s.", aggregate.prepub_tabell)
+    oracle.write_comments(connection, schema, aggregate.prepub_tabell, metadata)
+    LOGGER.info("Oppdaterer kommentarer for %s.", aggregate.kontroll_tabell)
+    oracle.write_kontroll_comments(connection, schema, aggregate.kontroll_tabell, aggregate, metadata)
