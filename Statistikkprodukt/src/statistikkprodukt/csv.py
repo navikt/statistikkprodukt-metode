@@ -9,7 +9,7 @@ LOGGER = logging.getLogger(__name__)
 
 def read_csv(directory: Path, aggregate: Aggregate) -> pd.DataFrame:
     """Leser og validerer aggregatets CSV-inndata."""
-    path = directory / f"{aggregate.tabell}.csv"
+    path = (directory / f"{aggregate.tabell}.csv").resolve()
     LOGGER.debug("Leser CSV-fil %s.", path)
     try:
         period_columns = {
@@ -72,7 +72,7 @@ def write_csv(
         dry_run: bool,
 ) -> None:
     """Skriver aggregatresultatet til {name}.csv med konfigurert inkrementell oppførsel."""
-    path = directory / f"{name}.csv"
+    path = (directory / f"{name}.csv").resolve()
     if frame.empty and not full_relast:
         LOGGER.info(f"Ingen rader for {name}; CSV-filen endres ikke.")
         return
