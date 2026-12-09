@@ -89,6 +89,7 @@ def test_metadata_mapping():
         ("PX", "DISCONTINUED", None): "NO",
         ("PX", "OFFICIAL-STATISTICS", None): "YES",
         ("PX", "LAST-UPDATED", None): "2026-11-24 13:45:12",
+        ("PX", "ELIMINATION(region)", None): "I alt",
         ("CS", "STUB", None): "periode,region",
         ("CS", "HEADING", None): "STAT_VAR",
         ("CS", "TIMEVAL", None): "periode",
@@ -110,6 +111,19 @@ def test_metadata_mapping():
     assert [row["value"] for row in rows if row["keyword"] == "CONTACT"] == [
         "Datateam##1234#a@example.org", "Analyseteam###b@example.org",
     ]
+
+
+def test_elimination_metadata_only_includes_variables_with_zero_sq():
+    data = aggregate_with_metadata().model_dump(by_alias=True)
+    data["variabler"][0]["statistikkbank"]["sq"] = 1
+    aggregate = Aggregate.model_validate(data)
+
+    rows = metadata_rows(aggregate, resolved_metadata(aggregate), None)
+
+    assert not any(
+        row["type"] == "PX" and row["keyword"].startswith("ELIMINATION(")
+        for row in rows
+    )
 
 
 def test_statistikkbank_layout_metadata_uses_configured_columns():

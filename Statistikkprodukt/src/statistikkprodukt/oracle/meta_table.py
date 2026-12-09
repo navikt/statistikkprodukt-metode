@@ -132,6 +132,11 @@ def _px_rows(rows: _Rows, aggregate: Aggregate, metadata: TableMetadata, aggrega
     last_updated_str = "" if aggregate_last_updated is None else aggregate_last_updated.strftime("%Y-%m-%d %H:%M:%S")
     rows.add("PX", "LAST-UPDATED", last_updated_str, None)
 
+    for variable in aggregate.variabler:
+        if variable.statistikkbank.sq == 0:
+            column = _column_name(variable.kolonne)
+            rows.add("PX", f"ELIMINATION({column})", "I alt", None)
+
     for contact in statistikkbank_config.ekstra_kontakter:
         parts = [
             contact.navn,
