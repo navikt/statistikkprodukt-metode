@@ -6,3 +6,5 @@
 | 20005 | Team oppfølging | ost_ot_tiltak_mnd_bydel_fingruppe_fylke_kjonn_kommune_tiltaksnavn |
 | 20006 | Team oppfølging | ost_ot_tiltak_mnd_alder_fingruppe_fylke_kjonn |
 | 20007 | Team sykefravær | ost_sf_sykefravaer_aar_fylke_kjonn |
+| 20008 | Team familie | ost_fa_kontantstotte_kvartal_alder_kjonn |
+| 20009 | Team familie | ost_fa_kontantstotte_kvartal_fylke |
