@@ -81,10 +81,11 @@ def write_csv(
         LOGGER.warning("CSV filer overskrives også når inkrementell modus er satt til %s.",
                        aggregate.inkrementell_strategi.value)
 
-    LOGGER.debug("Skriver %d rader til %s (dry_run=%s).", len(frame), path, dry_run)
     if dry_run:
-        LOGGER.info(f"Ville skrevet {len(frame)} rader til {path}.")
+        LOGGER.info(f"Ville skrevet {len(frame)} rader til {path} (dry_run=True).")
         return
+    else:
+        LOGGER.info("Skriver %d rader til %s.", len(frame), path)
 
     directory.mkdir(parents=True, exist_ok=True)
     frame.to_csv(path, index=False)
