@@ -460,8 +460,7 @@ def _fetch_periods(
             )
         except (ValueError, oracledb.DatabaseError) as exc:
             sql_file_path = (config_directory / aggregate.sporring_sql).resolve()
-            exc.add_note(f"SQL filen {sql_file_path} inneholder:\n{sql_text}")
-            raise
+            raise type(exc)(f"Ved prosessering av {sql_file_path}: {exc}") from exc
 
     existing = oracle.read_target_periods(
         transfer.connection, configuration.connection.schema_name, aggregate
@@ -509,8 +508,7 @@ def _read_input(
             )
         except (ValueError, oracledb.DatabaseError) as exc:
             sql_file_path = (config_directory / aggregate.sporring_sql).resolve()
-            exc.add_note(f"SQL filen {sql_file_path} inneholder:\n{sql_text}")
-            raise
+            raise type(exc)(f"Ved prosessering av {sql_file_path}: {exc}") from exc
 
 
 def _write_output(
