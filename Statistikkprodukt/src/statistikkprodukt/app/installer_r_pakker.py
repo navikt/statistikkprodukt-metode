@@ -100,7 +100,7 @@ def _sjekk_r_miljo() -> None:
     try:
         prikking(
             data,
-            periode="periode",
+            periode_kolonne="periode",
             formula="~ periode * gruppe",
             tall_kolonne="antall",
             prikking=True,
