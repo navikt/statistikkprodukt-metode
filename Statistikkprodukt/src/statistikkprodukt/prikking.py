@@ -60,6 +60,8 @@ def prikking(
                 tallKol=tall_kolonne,
                 prikking=prikking,
                 saerskilt=saerskilt,
+                periodeKol = 'AAR_KVARTAL_BESK_KORT',
+                periode = '2025K1'
             )
         if not isinstance(df_smalt, pd.DataFrame):
             raise TypeError("R-funksjonen returnerte ikke et pandas-datasett for 'smalt_aggregat'.")
