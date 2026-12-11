@@ -11,8 +11,7 @@ def prikking(
         tall_kolonne: str,
         prikking: bool,
         saerskilt: bool,
-        periodeKol: str,
-        periode: str
+        periodeKol: str
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Kjører og samler R-resultater per periode når integrasjonen aktiveres."""
     if data.empty:
