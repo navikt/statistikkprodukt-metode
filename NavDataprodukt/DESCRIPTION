@@ -1,6 +1,6 @@
 Package: NavDataprodukt
 Title: Nav - Standard Statistical Data Suppression Tools
-Version: 0.1.1
+Version: 0.1.2
 Authors@R: person("Marte", "Nordin", email = "marte.nordin@nav.no", role = c("aut", "cre"))
 Description: Nav internal package for standard data suppression using SSB GaussSuppression.
 License: proprietary

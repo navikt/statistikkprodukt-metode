@@ -16,6 +16,7 @@
 #' }
 #'
 #'
+#' @importFrom DBI dbGetQuery
 
 hent_data <- function(connection, query = "") {
 
@@ -26,7 +27,7 @@ hent_data <- function(connection, query = "") {
       call. = FALSE
     )
   }
-  
+
   if (!DBI::dbIsValid(connection)) {
     stop("Feil i databaseconnection.")
   }
@@ -40,6 +41,6 @@ hent_data <- function(connection, query = "") {
   # Sett locale to handle Norwegian special characters
   Sys.setlocale("LC_ALL", "nb-NO.UTF-8")
   Sys.setenv(LANG = "nb-NO.UTF-8")
-  
+
   return(data)
 }

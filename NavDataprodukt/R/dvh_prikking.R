@@ -1,22 +1,24 @@
 #' Statistical Data Suppression to use from python (dvh_prikking)
 #'
-#' A wrapper function to perform data suppression using `GaussSuppressionFromData` from the data warehouse, using python to call this function.
+#' A wrapper function to perform data suppression using `GaussSuppressionFromData` from the data warehouse, using python to call this function. The method only allows for one periode to be suppressed per run.
 #'
 #' @param data A data frame containing only the relevant columns for the result, that is the dimension columns and one value.
 #' @param formula A formula object or string expression defining the model structure.
 #' @param tallKol Character string indicating the numeric column to count/suppress.
 #' @param prikking Character ("true"/"false"). If "false", suppression is bypassed.
 #' @param saerskilt Character ("true"/"false"). If "false", normal threshold is used. If "true", a higher threshold is used.
+#' @param periodeKol Character string indication the period column that is used in the dataset.
+#' @param periode Character string indication the period run in the suppression. Only one period can be run per suppression run.
 #'
 #' @return The functions return two data frame with primary/secondary suppression applied, one that is cleaned, and one that contains original data with suppression flags.
 #' @export
 #'
 #' @importFrom GaussSuppression GaussSuppressionFromData
 #' @importFrom stats as.formula
-dvh_prikking <- function(data, formula, tallKol, prikking,saerskilt) {
+dvh_prikking <- function(data, formula, tallKol, prikking, saerskilt,  periodeKol, periode) {
 
   colnames(data) <- tolower(colnames(data))
-
+  periodeKol <- tolower(periodeKol)
   freqVar <- tolower(tallKol)
 
   data[[freqVar]][is.na(data[[freqVar]])] <- 0 # Maa legges paa hvis verdikolonner kan inneholde NULL
@@ -68,9 +70,9 @@ dvh_prikking <- function(data, formula, tallKol, prikking,saerskilt) {
 
   # Finner variabelkolonnene
   varKol <- setdiff(names(prikk), c(drops, freqVar))
-  
-  # Fjern rader hvor alle variabler, inkludert periode er "Total"
-  prikk <- prikk[rowSums(prikk[varKol] == "Total", na.rm = TRUE) < length(varKol), ]
+
+  # For rader der periodekolonnen har verdi "Total", overskrives "Total" med aktuell periode
+  prikk[[periodeKol]][which(prikk[[periodeKol]] == "Total")] <- periode
 
   # Erstatt "Total" med "I alt"
   prikk[prikk == "Total"] <- "I alt"
@@ -79,7 +81,7 @@ dvh_prikking <- function(data, formula, tallKol, prikking,saerskilt) {
 
   smal[[freqVar]][smal$suppressed == TRUE] <- NA
 
-  
+
   smal <- smal[ , !(names(smal) %in% drops), drop = FALSE]
 
   return(list(smalt_aggregat = smal, kvalitetssikring = prikk))

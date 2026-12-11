@@ -1,0 +1,14 @@
+version: 1
+connection:
+  host: dmv03-scan.adeo.no
+  port: 1521
+  service: dwh_ha
+  schema: dvh_fam_ks
+  user: N178248[dvh_fam_ks]
+  password: terminal://
+
+filsok:
+  - aggregater/**
+
+aggregater:
+  - ost_fa_kontantstotte_kvartal_alder_kjonn_xx
