@@ -208,7 +208,6 @@ def _process_aggregate(
                 tellepunkt.kolonne,
                 aggregate.prikking,
                 aggregate.saerskilt,
-                'AAR_KVARTAL_BESK_KORT',
             )
         _validate_prikking_output(
             dimension_columns, tellepunkt, prepub, prepub_tellepunkt, kontroll_tellepunkt
