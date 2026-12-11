@@ -22,13 +22,13 @@
 #'   KJONN_FLERTALL_BESK = c("Mann", "Kvinne", "Mann", "Kvinne"),
 #'   KONTANTSTOTTE_ANTALL_MOTTAKERE = c(2, 15, 10, 4)
 #' )
-#' varKol = c("AAR_KVARTAL_BESK_KORT","NAVARENDE_FYLKE_NR_NAVN","KJONN_FLERTALL_BESK") 
+#' varKol = c("AAR_KVARTAL_BESK_KORT","NAVARENDE_FYLKE_NR_NAVN","KJONN_FLERTALL_BESK")
 #' tallKol = "KONTANTSTOTTE_ANTALL_MOTTAKERE"
 #' formula = ~ AAR_KVARTAL_BESK_KORT : (NAVARENDE_FYLKE_NR_NAVN+ KJONN_FLERTALL_BESK)
 #' prikking = "ja"
 #' saerskilt = "nei"
 #' se_prikk = "ja"
-#' prikket <-Prikking(data = data, varKol = varKol,formula = formula, tallKol = tallKol, 
+#' prikket <-Prikking(data = data, varKol = varKol,formula = formula, tallKol = tallKol,
 #'                   prikking = prikking,saerskilt = saerskilt, se_prikk = se_prikk)
 #' }
 #'
@@ -90,7 +90,8 @@ Prikking <- function(data, varKol,formula, tallKol, prikking,saerskilt,se_prikk)
   )
 
   # Fjern rader hvor alle variabler, inkludert periode er "Total"
-  prikk <- prikk[rowSums(prikk[varKol] == "Total", na.rm = TRUE) < length(varKol), ]
+  #prikk <- prikk[rowSums(prikk[varKol] == "Total", na.rm = TRUE) < length(varKol), ]
+  # Denne raden beholdes i dvh_prikking(), men kolonnen for periode oversettes til aktuell periode fra "Totalt"
 
   # Erstatt "Total" med "I alt"
   prikk[prikk == "Total"] <- "I alt"
