@@ -11,6 +11,8 @@ def prikking(
         tall_kolonne: str,
         prikking: bool,
         saerskilt: bool,
+        periodeKol: str,
+        periode: str,
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Kjører og samler R-resultater per periode når integrasjonen aktiveres."""
     if data.empty:
@@ -26,7 +28,7 @@ def prikking(
 
     LOGGER.debug(
         "Starter prikking: %d rader, periodekolonne=%s, formel=%s, tallkolonne=%s, prikking=%s, særskilt=%s.",
-        len(data), periode, formula, tall_kolonne, prikking, saerskilt,
+        len(data), periode, formula, tall_kolonne, prikking, saerskilt, periodeKol, periode
     )
     if periode not in data.columns:
         raise ValueError(f"Periodekolonnen {periode} finnes ikke i datasettet.")
