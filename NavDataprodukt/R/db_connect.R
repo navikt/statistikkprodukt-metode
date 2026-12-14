@@ -34,6 +34,14 @@ db_connect <- function(database = "DWHI", uid = NULL, dwhi_cred = c("x","y","z")
     )
   }
 
+  if (!requireNamespace("rstudioapi", quietly = TRUE)) {
+      stop(
+        "Pakken 'rstudioapi' kreves for passorddialogen. ",
+        "Installer den med install.packages('rstudioapi').",
+        call. = FALSE
+      )
+  }
+
 
   # DWHI der alle i Nav har tilgang
   if (tolower(database) == "dwhi") {
