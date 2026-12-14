@@ -19,8 +19,6 @@
 #' DBI::dbDisconnect(con)
 #' }
 #'
-#' @importFrom odbc dbConnect odbc
-#' @importFrom rstudioapi askForPassword
 
 db_connect <- function(database = "DWHI", uid = NULL, dwhi_cred = c("x","y","z")) {
 
