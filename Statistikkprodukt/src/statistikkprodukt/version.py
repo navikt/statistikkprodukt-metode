@@ -30,22 +30,30 @@ LOGGER = logging.getLogger(__name__)
 def update_packages(*, update_r_packages: bool = True) -> None:
     """Oppdaterer Python-verktøyet og installerer deretter R-avhengighetene."""
     LOGGER.info("Oppdaterer Python-pakken.")
-    try:
-        subprocess.run(["uv", "tool", "upgrade", "statistikkprodukt"], check=True)
-    except subprocess.CalledProcessError as e:
-        stderr = (
-            e.stderr.decode(errors="replace")
-            if isinstance(e.stderr, bytes)
-            else e.stderr or ""
-        )
-        if "401 Unauthorized" in stderr:
-            LOGGER.debug(str(e), exc_info=True)
+    command = ["uv", "tool", "upgrade", "statistikkprodukt"]
+    process = subprocess.Popen(command, stdout=subprocess.PIPE, text=True)
+    if process.stdout is None:
+        raise RuntimeError("Oppgraderingsprosessen har ikke tilgjengelig standard output.")
+
+    captured_output = []
+    with process.stdout:
+        for line in iter(process.stdout.readline, ""):
+            sys.stdout.write(line)
+            sys.stdout.flush()
+            captured_output.append(line)
+
+    returncode = process.wait()
+    output = "".join(captured_output)
+    if returncode:
+        error = subprocess.CalledProcessError(returncode, command, output=output)
+        if "401 Unauthorized" in output:
+            LOGGER.debug("%s", error)
             LOGGER.error(
                 "Oppdatering av Python-pakken feilet med 401 Unauthorized. "
                 "Sjekk om du er autentifisert med pakke-repositoryen. "
                 "I KNAST, kjør 'gcloud auth login' og 'pypi-auth' og prøv på nytt."
             )
-        raise
+        raise error
     if not update_r_packages:
         LOGGER.info("Oppdatering av R-pakker er hoppet over.")
         return
