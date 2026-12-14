@@ -213,16 +213,16 @@ class TableStatistikkbank(StrictModel):
         default=None,
         description=(
             "Kolonnene som definerer radoppsettet i Statistikkbanken. "
-            "Hvis hverken stub eller heading angis, brukes periodiseringskolonnen "
-            "etterfulgt av alle variabler."
+            "Hvis verken stub eller heading angis, brukes periodiseringskolonnen "
+            "etterfulgt av alle variabler. STAT_VAR legges bare til ved flere "
+            "enn ett tellepunkt."
         ),
     )
     heading: list[OracleIdentifier] | None = Field(
         default=None,
         description=(
             "Kolonnene som definerer kolonneoppsettet i Statistikkbanken. "
-            "Hvis hverken stub eller heading angis, settes heading til "
-            "'statistikkvariabel'."
+            "STAT_VAR kan bare brukes når aggregatet har flere enn ett tellepunkt."
         ),
     )
     subject: NonEmptyString = Field(
@@ -456,8 +456,10 @@ class Aggregate(StrictModel):
         valid_layout_columns = {
             self.periodisering.kolonne,
             *variabel_columns,
-            "statistikkvariabel",
         }
+        has_multiple_tellepunkter = len(tellepunkt_columns) > 1
+        if has_multiple_tellepunkter:
+            valid_layout_columns.add("statistikkvariabel")
         stub_columns = self.statistikkbank.stub
         heading_columns = self.statistikkbank.heading
         for field in ("stub", "heading"):
@@ -465,16 +467,27 @@ class Aggregate(StrictModel):
             if layout_columns is None:
                 continue
 
+
             for column in layout_columns:
                 if column in tellepunkt_columns:
                     raise ConfigError(
                         f"statistikkbank.{field} kan ikke inneholde tellepunkter. "
                         f"Ugyldig kolonne: {column!r}."
                     )
+
                 if column not in valid_layout_columns:
+                    if column == "statistikkvariabel" and not has_multiple_tellepunkter:
+                        raise ConfigError(
+                            f"statistikkbank.{field} kan ikke inneholde 'statistikkvariabel' "
+                            "når aggregatet bare har ett tellepunkt."
+                        )
+
+                    allowed_columns = "periodisering eller variabler"
+                    if has_multiple_tellepunkter:
+                        allowed_columns += ", eller 'statistikkvariabel'"
                     raise ConfigError(
                         f"statistikkbank.{field} kan bare inneholde kolonner fra "
-                        "periodisering eller variabler, eller 'statistikkvariabel'. "
+                        f"{allowed_columns}. "
                         f"Ugyldig kolonne: {column!r}."
                     )
 
@@ -487,17 +500,19 @@ class Aggregate(StrictModel):
                     )
 
         if stub_columns is None and heading_columns is None:
-            # sett defaults for stub and heading, hvis det mangler
-            # Da blir heading "statistikkvariabel" og stub en liste av variabler, som starter med periode
+            # Stub starter med periode; STAT_VAR trengs bare med flere tellepunkter.
             self.statistikkbank.stub = [self.periodisering.kolonne, *variabel_columns]
-            self.statistikkbank.heading = ["statistikkvariabel"]
+            self.statistikkbank.heading = (
+                ["statistikkvariabel"] if has_multiple_tellepunkter else None
+            )
         else:
             configured_columns = [*(stub_columns or []), *(heading_columns or [])]
             required_columns = [
                 self.periodisering.kolonne,
                 *variabel_columns,
-                "statistikkvariabel",
             ]
+            if has_multiple_tellepunkter:
+                required_columns.append("statistikkvariabel")
             missing_columns = [
                 column for column in required_columns if column not in configured_columns
             ]
@@ -505,8 +520,12 @@ class Aggregate(StrictModel):
                 missing = ", ".join(repr(column) for column in missing_columns)
                 message = (
                     "statistikkbank.stub og statistikkbank.heading må samlet inneholde "
-                    "periodiseringskolonnen, alle variabler og 'statistikkvariabel' når "
-                    "minst ett av feltene er angitt. Mangler: "
+                    "periodiseringskolonnen og alle variabler"
+                )
+                if has_multiple_tellepunkter:
+                    message += " og 'statistikkvariabel'"
+                message += (
+                    " når minst ett av feltene er angitt. Mangler: "
                     f"{missing}."
                 )
                 if (

@@ -83,17 +83,19 @@ def test_statistikkbank_section_is_required():
 @pytest.mark.parametrize("field", ["stub", "heading"])
 def test_statistikkbank_layout_accepts_period_variable_and_stat_var(field):
     config = configuration().model_dump(by_alias=True)
+    aggregate = config["aggregater"][0]
+    aggregate["tellepunkter"].append({"kolonne": "kvinner"})
     other_field = "heading" if field == "stub" else "stub"
-    config["aggregater"][0]["statistikkbank"][other_field] = None
-    config["aggregater"][0]["statistikkbank"][field] = [
+    aggregate["statistikkbank"][other_field] = None
+    aggregate["statistikkbank"][field] = [
         "PERIODE",
         "REGION",
         "STATISTIKKVARIABEL",
     ]
 
-    aggregate = Configuration.model_validate(config).aggregater[0]
+    parsed_aggregate = Configuration.model_validate(config).aggregater[0]
 
-    assert getattr(aggregate.statistikkbank, field) == [
+    assert getattr(parsed_aggregate.statistikkbank, field) == [
         "periode",
         "region",
         "statistikkvariabel",
@@ -104,11 +106,11 @@ def test_statistikkbank_layout_defaults():
     aggregate = configuration().aggregater[0]
 
     assert aggregate.statistikkbank.stub == ["periode", "region"]
-    assert aggregate.statistikkbank.heading == ["statistikkvariabel"]
+    assert aggregate.statistikkbank.heading is None
 
 
 @pytest.mark.parametrize("field", ["stub", "heading"])
-@pytest.mark.parametrize("column", ["antall", "ukjent"])
+@pytest.mark.parametrize("column", ["antall", "ukjent", "statistikkvariabel"])
 def test_statistikkbank_layout_rejects_tellepunkt_and_unknown_columns(field, column):
     config = configuration().model_dump(by_alias=True)
     config["aggregater"][0]["statistikkbank"]["stub"] = None
@@ -135,15 +137,17 @@ def test_statistikkbank_layout_missing_period():
 
     with pytest.raises(
         ValidationError,
-        match="Mangler: 'periode', 'statistikkvariabel'",
+        match="Mangler: 'periode'",
     ):
         Configuration.model_validate(config)
 
 
 def test_statistikkbank_stub_missing_stat_var_suggests_heading():
     config = configuration().model_dump(by_alias=True)
-    config["aggregater"][0]["statistikkbank"]["stub"] = ["periode", "region"]
-    config["aggregater"][0]["statistikkbank"]["heading"] = None
+    aggregate = config["aggregater"][0]
+    aggregate["tellepunkter"].append({"kolonne": "kvinner"})
+    aggregate["statistikkbank"]["stub"] = ["periode", "region"]
+    aggregate["statistikkbank"]["heading"] = None
 
     with pytest.raises(
         ValidationError,
@@ -155,11 +159,13 @@ def test_statistikkbank_stub_missing_stat_var_suggests_heading():
 
 def test_statistikkbank_layout_reports_missing_variable():
     config = configuration().model_dump(by_alias=True)
-    config["aggregater"][0]["statistikkbank"]["stub"] = [
+    aggregate = config["aggregater"][0]
+    aggregate["tellepunkter"].append({"kolonne": "kvinner"})
+    aggregate["statistikkbank"]["stub"] = [
         "periode",
         "statistikkvariabel",
     ]
-    config["aggregater"][0]["statistikkbank"]["heading"] = None
+    aggregate["statistikkbank"]["heading"] = None
 
     with pytest.raises(ValidationError, match="Mangler: 'region'"):
         Configuration.model_validate(config)
@@ -985,11 +991,15 @@ def test_resolve_terminal_reference_requires_tty(monkeypatch):
 
 def test_aggregate_accepts_multiple_tellepunkter():
     config = configuration().model_dump(by_alias=True)
-    config["aggregater"][0]["tellepunkter"] = [{"kolonne": "antall"}, {"kolonne": "kvinner"}]
+    aggregate_config = config["aggregater"][0]
+    aggregate_config["tellepunkter"] = [{"kolonne": "antall"}, {"kolonne": "kvinner"}]
+    aggregate_config["statistikkbank"]["stub"] = None
+    aggregate_config["statistikkbank"]["heading"] = None
 
     aggregate = Configuration.model_validate(config).aggregater[0]
 
     assert [t.kolonne for t in aggregate.tellepunkter] == ["antall", "kvinner"]
+    assert aggregate.statistikkbank.heading == ["statistikkvariabel"]
 
 
 @pytest.mark.parametrize(
