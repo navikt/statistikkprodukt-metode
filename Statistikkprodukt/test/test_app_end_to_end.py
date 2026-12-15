@@ -213,7 +213,7 @@ definisjon:
       kolonne: antall_kvinner
       innhold: Summert antall kvinner.
       innhold-en: Summed number of women.
-  formula: "~ periode / region"
+  formula: "~ periode : region"
   prikking: true
   saerskilt: false
   variabler:

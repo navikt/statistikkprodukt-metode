@@ -90,7 +90,8 @@ Prikking <- function(data, varKol,formula, tallKol, prikking,saerskilt,se_prikk)
   )
 
   # Fjern rader hvor alle variabler, inkludert periode er "Total"
-  prikk <- prikk[rowSums(prikk[varKol] == "Total", na.rm = TRUE) < length(varKol), ]
+  #prikk <- prikk[rowSums(prikk[varKol] == "Total", na.rm = TRUE) < length(varKol), ]
+  # Denne raden beholdes i dvh_prikking(), men kolonnen for periode oversettes til aktuell periode fra "Totalt"
 
   # Erstatt "Total" med "I alt"
   prikk[prikk == "Total"] <- "I alt"

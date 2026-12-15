@@ -4,7 +4,7 @@
 \alias{dvh_prikking}
 \title{Statistical Data Suppression to use from python (dvh_prikking)}
 \usage{
-dvh_prikking(data, formula, tallKol, prikking, saerskilt)
+dvh_prikking(data, formula, tallKol, prikking, saerskilt, periodeKol, periode)
 }
 \arguments{
 \item{data}{A data frame containing only the relevant columns for the result, that is the dimension columns and one value.}
@@ -16,10 +16,14 @@ dvh_prikking(data, formula, tallKol, prikking, saerskilt)
 \item{prikking}{Character ("true"/"false"). If "false", suppression is bypassed.}
 
 \item{saerskilt}{Character ("true"/"false"). If "false", normal threshold is used. If "true", a higher threshold is used.}
+
+\item{periodeKol}{Character string indication the period column that is used in the dataset.}
+
+\item{periode}{Character string indication the period run in the suppression. Only one period can be run per suppression run.}
 }
 \value{
 The functions return two data frame with primary/secondary suppression applied, one that is cleaned, and one that contains original data with suppression flags.
 }
 \description{
-A wrapper function to perform data suppression using \code{GaussSuppressionFromData} from the data warehouse, using python to call this function.
+A wrapper function to perform data suppression using \code{GaussSuppressionFromData} from the data warehouse, using python to call this function. The method only allows for one periode to be suppressed per run.
 }

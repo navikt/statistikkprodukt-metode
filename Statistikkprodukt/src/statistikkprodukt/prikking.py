@@ -6,11 +6,11 @@ LOGGER = logging.getLogger(__name__)
 
 def prikking(
         data: pd.DataFrame,
-        periode: str,
+        periode_kolonne: str,
         formula: str,
         tall_kolonne: str,
         prikking: bool,
-        saerskilt: bool,
+        saerskilt: bool
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Kjører og samler R-resultater per periode når integrasjonen aktiveres."""
     if data.empty:
@@ -26,10 +26,10 @@ def prikking(
 
     LOGGER.debug(
         "Starter prikking: %d rader, periodekolonne=%s, formel=%s, tallkolonne=%s, prikking=%s, særskilt=%s.",
-        len(data), periode, formula, tall_kolonne, prikking, saerskilt,
+        len(data), periode_kolonne, formula, tall_kolonne, prikking, saerskilt
     )
-    if periode not in data.columns:
-        raise ValueError(f"Periodekolonnen {periode} finnes ikke i datasettet.")
+    if periode_kolonne not in data.columns:
+        raise ValueError(f"Periodekolonnen {periode_kolonne} finnes ikke i datasettet.")
 
     importr = rpackages.importr
     try:
@@ -45,12 +45,12 @@ def prikking(
     all_results_smalt = []
     all_results_kontroll = []
 
-    for period in data[periode].drop_duplicates():
-        if pd.isna(period):
-            subset = data[data[periode].isna()]
+    for periode in data[periode_kolonne].drop_duplicates():
+        if pd.isna(periode):
+            subset = data[data[periode_kolonne].isna()]
         else:
-            subset = data[data[periode] == period]
-        LOGGER.debug("Kjører R-prikking for periode %s (%d rader).", period, len(subset))
+            subset = data[data[periode_kolonne] == periode]
+        LOGGER.debug("Kjører R-prikking for periode %s (%d rader).", periode, len(subset))
 
         # localconverter konverterer automatisk fra R til pandas data frames
         with localconverter(robjects.default_converter + pandas2ri.converter):
@@ -60,6 +60,8 @@ def prikking(
                 tallKol=tall_kolonne,
                 prikking=prikking,
                 saerskilt=saerskilt,
+                periodeKol = periode_kolonne,
+                periode = periode
             )
         if not isinstance(df_smalt, pd.DataFrame):
             raise TypeError("R-funksjonen returnerte ikke et pandas-datasett for 'smalt_aggregat'.")
