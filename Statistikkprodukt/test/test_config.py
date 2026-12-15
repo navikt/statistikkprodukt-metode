@@ -54,7 +54,7 @@ def configuration():
                     },
                     "inkrementell-strategi": "legg_til_nye_perioder",
                     "tellepunkter": [{"kolonne": "antall"}],
-                    "formula": "~ periode / region",
+                    "formula": "~ periode : region",
                     "prikking": True,
                     "saerskilt": False,
                     "variabler": [{"kolonne": "region"}],
@@ -578,7 +578,7 @@ definisjon:
       kolonne: antall
       innhold: Antall i gruppen
       innhold-en: Count in group
-  formula: "~ periode * region"
+  formula: "~ periode : region"
   prikking: true
   saerskilt: false
   variabler:
@@ -645,7 +645,7 @@ definisjon:
   inkrementell-strategi: legg_til_nye_perioder
   tellepunkter:
     - kolonne: antall
-  formula: "~ periode * region"
+  formula: "~ periode : region"
   prikking: true
   saerskilt: false
   variabler:
