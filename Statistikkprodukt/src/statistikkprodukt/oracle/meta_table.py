@@ -163,9 +163,7 @@ def _cs_rows(rows: _Rows, aggregate: Aggregate) -> None:
     stub_columns = aggregate.statistikkbank.stub
     heading_columns = aggregate.statistikkbank.heading
     if not stub_columns and not heading_columns:
-        stub_columns = [
-            variable.kolonne for variable in aggregate.variabler
-        ] + [aggregate.periodisering.kolonne] + ["statistikkvariabel"]
+        raise RuntimeError("sub og heading defaulter skulle vært satt i config-validering.")
 
     if stub_columns:
         rows.add("CS", "STUB", layout_value(stub_columns), None)
