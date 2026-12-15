@@ -165,9 +165,7 @@ def _cs_rows(rows: _Rows, aggregate: Aggregate) -> None:
     if not stub_columns and not heading_columns:
         stub_columns = [
             variable.kolonne for variable in aggregate.variabler
-        ] + [aggregate.periodisering.kolonne]
-        if len(aggregate.tellepunkter) > 1:
-            heading_columns = ["statistikkvariabel"]
+        ] + [aggregate.periodisering.kolonne] + ["statistikkvariabel"]
 
     if stub_columns:
         rows.add("CS", "STUB", layout_value(stub_columns), None)

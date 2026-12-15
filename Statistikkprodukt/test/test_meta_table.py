@@ -91,6 +91,7 @@ def test_metadata_mapping():
         ("PX", "LAST-UPDATED", None): "2026-11-24 13:45:12",
         ("PX", "ELIMINATION(region)", None): "I alt",
         ("CS", "STUB", None): "periode,region",
+        ("CS", "HEADING", None): "STAT_VAR",
         ("CS", "TIMEVAL", None): "periode",
         ("CS", "DATA", None): "antall#1#unit_antall",
         ("CR", "STAT_VAR", "NO"): "statistikkvariabel",
@@ -112,33 +113,6 @@ def test_metadata_mapping():
     ]
 
 
-def test_stat_var_metadata_is_included_for_multiple_tellepunkter():
-    data = aggregate_with_metadata().model_dump(by_alias=True)
-    data["statistikkbank"]["stub"] = None
-    data["statistikkbank"]["heading"] = None
-    data["tellepunkter"].append({
-        "kolonne": "kvinner",
-        "navn": "Kvinner",
-        "navn-en": "Women",
-    })
-    aggregate = Aggregate.model_validate(data)
-
-    rows = metadata_rows(aggregate, resolved_metadata(aggregate), None)
-
-    assert {
-        (row["type"], row["keyword"], row["language"], row["value"])
-        for row in rows if row["type"] in {"CR", "SQ"} and row["keyword"] == "STAT_VAR"
-    } == {
-        ("CR", "STAT_VAR", "NO", "statistikkvariabel"),
-        ("CR", "STAT_VAR", "EN", "statistical variable"),
-        ("SQ", "STAT_VAR", None, "0"),
-    }
-    assert next(
-        row["value"] for row in rows
-        if row["type"] == "CS" and row["keyword"] == "HEADING"
-    ) == "STAT_VAR"
-
-
 def test_elimination_metadata_only_includes_variables_with_zero_sq():
     data = aggregate_with_metadata().model_dump(by_alias=True)
     data["variabler"][0]["statistikkbank"]["sq"] = 1
@@ -154,7 +128,6 @@ def test_elimination_metadata_only_includes_variables_with_zero_sq():
 
 def test_statistikkbank_layout_metadata_uses_configured_columns():
     data = aggregate_with_metadata().model_dump(by_alias=True)
-    data["tellepunkter"].append({"kolonne": "kvinner"})
     data["statistikkbank"]["stub"] = [
         "statistikkvariabel",
         "periode",
@@ -186,7 +159,7 @@ def test_statistikkbank_missing_layout_metadata():
         for row in rows
         if row["type"] == "CS" and row["keyword"] in {"STUB", "HEADING"}
     }
-    assert actual == {"STUB": "periode,region"}
+    assert actual == {"STUB": "periode,region", "HEADING": "STAT_VAR"}
 
 
 def test_cr_names_are_normalized_by_variable_type():

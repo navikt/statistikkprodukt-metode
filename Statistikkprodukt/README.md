@@ -423,10 +423,10 @@ definisjon:
     sq: 1
 
     # Valgfritt: Kolonnene som definerer rader og kolonner i Statistikkbanken, i ønsket rekkefølge.
-    # Kan inneholde periodisering og variabler. 'statistikkvariabel' (STAT_VAR) kan bare brukes med flere tellepunkter.
-    # Hvis begge feltene mangler, brukes periode og alle variabler som stub. Ved flere tellepunkter brukes 
-    # da 'statistikkvariabel' som heading.
+    # Kan inneholde periodisering, variabler og den spesielle verdien statistikkvariabel (blir STAT_VAR).
+    # Mangler begger velges stub som liste variabler, periode og statistikkvariabel 
     stub:
+      - statistikkvariabel
       - aar_kvartal_besk_kort
       - ti_aar_gruppe_besk
     heading:
