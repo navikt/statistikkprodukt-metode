@@ -366,7 +366,7 @@ version: 1
 # Samler innstillinger og metadata for ett aggregat.
 definisjon:
   # Identifiserer aggregatet med en unik id. Den må registreres i /statistikkprodukt_register.md.
-  # Produksjons id-er er (20000–22999); test-ID-er '00000'–'09999' (det krever flagget --ingen-id-validering).
+  # Produksjons id-er er (20000–21999); test-ID-er '00000'–'09999' (det krever flagget --ingen-id-validering).
   # PX: MATRIX
   id: '01234'
   # Angir kildetabellen (OBT-tabell). Brukes for å hente kolonnekommentarer. De kan overstyres i denne filen.
@@ -422,6 +422,16 @@ definisjon:
     # SQ: STAT_VAR
     sq: 1
 
+    # Valgfritt: Kolonnene som definerer rader og kolonner i Statistikkbanken, i ønsket rekkefølge.
+    # Kan inneholde periodisering, variabler og den spesielle verdien statistikkvariabel (blir STAT_VAR).
+    # Mangler begger velges stub som liste variabler, periode og statistikkvariabel 
+    stub:
+      - statistikkvariabel
+      - aar_kvartal_besk_kort
+      - ti_aar_gruppe_besk
+    heading:
+      - kjonn_flertall_besk
+
     # Valgfritt: Statistikkseksjonen vises automatisk; her kan du angi ekstra kontaktpunkter som eksporteres som
     # PX: CONTACT
     ekstra-kontakter:
@@ -437,7 +447,7 @@ definisjon:
   # Beskriver tidsdimensjonen.
   periodisering:
     # Angir datakolonnen i kildespørringen som inneholder perioden.
-    # CS: TIMEVAL, STUB
+    # CS: TIMEVAL; kan også inngå i STUB eller HEADING over.
     kolonne: aar_kvartal_besk_kort
 
     # Norsk visningsnavn. Valgfritt: Overstyrer #NAVN fra referansetabellen.
@@ -486,7 +496,7 @@ definisjon:
   # Lister variabler som dataene fordeles etter.
   variabler:
     # Angir datakolonnen for variablen i kildespørringen.
-    # CS STUB
+    # Kan inngå i STUB eller HEADING over.
     - kolonne: ti_aar_gruppe_besk
 
       # Norsk visningsnavn. Valgfritt: Overstyrer #NAVN fra referansetabellen.
@@ -535,7 +545,7 @@ NB: Både periode og variabler må være streng.
 
 ### Statistikkproduktregisteret
 
-Før publisering må du opprette en ny rad i `statistikkprodukt_register.md` og velge en unik `id` mellom 20000 og 22999, uten `NAV`-prefiks.
+Før publisering må du opprette en ny rad i `statistikkprodukt_register.md` og velge en unik `id` mellom 20000 og 21999, uten `NAV`-prefiks.
 
 Fra en utsjekket kopi brukes registeret i repository-roten. Ved installasjon følger
 registeret med i pakken. Sett `STATISTIKKPRODUKT_REGISTER_FIL` til en filsti for å

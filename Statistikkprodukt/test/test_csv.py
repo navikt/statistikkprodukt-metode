@@ -89,8 +89,9 @@ def test_csv_output_replaces_metadata_even_without_data(tmp_path, monkeypatch, s
 
 
 @pytest.mark.parametrize("existing_file", [False, True])
-def test_csv_metadata_dry_run_does_not_write(tmp_path, capsys, existing_file):
+def test_csv_metadata_dry_run_does_not_write(tmp_path, caplog, existing_file):
     aggregate = aggregate_with_metadata()
+    caplog.set_level("INFO", logger="statistikkprodukt.csv")
     output = tmp_path / "data_ut"
     path = output / f"{aggregate.meta_tabell}.csv"
     if existing_file:
@@ -101,7 +102,7 @@ def test_csv_metadata_dry_run_does_not_write(tmp_path, capsys, existing_file):
         configuration(), aggregate, pd.DataFrame(), pd.DataFrame(), transfer,
         config_directory=tmp_path, dry_run=True,
     )
-    assert f"{aggregate.meta_tabell}.csv" in capsys.readouterr().out
+    assert f"{aggregate.meta_tabell}.csv" in caplog.text
     if existing_file:
         assert path.read_text(encoding="utf-8") == "Behold eksisterende metadata"
     else:

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+from io import StringIO
 from unittest.mock import MagicMock, Mock, call
 
 import pytest
@@ -137,6 +138,9 @@ def test_python_interactive_update_runs_python_and_r_updates(monkeypatch, caplog
     monkeypatch.setattr(version, "should_skip_version_check", lambda: False)
     monkeypatch.setattr(version, "_is_interactive_terminal", lambda: True)
     monkeypatch.setattr("builtins.input", lambda _prompt: "j")
+    process = Mock(stderr=StringIO(""), wait=Mock(return_value=0))
+    popen = Mock(return_value=process)
+    monkeypatch.setattr(version.subprocess, "Popen", popen)
     run = Mock()
     monkeypatch.setattr(version.subprocess, "run", run)
 
@@ -144,35 +148,77 @@ def test_python_interactive_update_runs_python_and_r_updates(monkeypatch, caplog
         version.require_compatible_python_version_interactive("last")
 
     assert exc.value.code == 0
-    assert run.call_args_list == [
-        call(["uv", "tool", "upgrade", "statistikkprodukt"], check=True),
-        call(["statistikkprodukt", "installer-r-pakker"], check=True),
-    ]
+    popen.assert_called_once_with(
+        ["uv", "tool", "upgrade", "statistikkprodukt"],
+        stdout=version.sys.stderr,
+        stderr=version.subprocess.PIPE,
+        text=True,
+    )
+    run.assert_called_once_with(["statistikkprodukt", "installer-r-pakker"], check=True)
     assert "Kjør kommandoen på nytt" in caplog.text
 
 
 def test_update_packages_runs_python_then_r_installer():
+    process = Mock(stderr=StringIO(""), wait=Mock(return_value=0))
+    popen = Mock(return_value=process)
     run = Mock()
 
     with pytest.MonkeyPatch.context() as monkeypatch:
+        monkeypatch.setattr(version.subprocess, "Popen", popen)
         monkeypatch.setattr(version.subprocess, "run", run)
         version.update_packages()
 
-    assert run.call_args_list == [
-        call(["uv", "tool", "upgrade", "statistikkprodukt"], check=True),
-        call(["statistikkprodukt", "installer-r-pakker"], check=True),
-    ]
+    popen.assert_called_once_with(
+        ["uv", "tool", "upgrade", "statistikkprodukt"],
+        stdout=version.sys.stderr,
+        stderr=version.subprocess.PIPE,
+        text=True,
+    )
+    run.assert_called_once_with(["statistikkprodukt", "installer-r-pakker"], check=True)
 
 
-def test_update_packages_can_skip_r_installer():
+def test_update_packages_can_skip_r_installer(capsys):
+    process = Mock(stderr=StringIO("upgrade output\n"), wait=Mock(return_value=0))
+    popen = Mock(return_value=process)
     run = Mock()
 
     with pytest.MonkeyPatch.context() as monkeypatch:
+        monkeypatch.setattr(version.subprocess, "Popen", popen)
         monkeypatch.setattr(version.subprocess, "run", run)
         version.update_packages(update_r_packages=False)
 
-    run.assert_called_once_with(
-        ["uv", "tool", "upgrade", "statistikkprodukt"], check=True
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert captured.err == "upgrade output\n"
+    popen.assert_called_once_with(
+        ["uv", "tool", "upgrade", "statistikkprodukt"],
+        stdout=version.sys.stderr,
+        stderr=version.subprocess.PIPE,
+        text=True,
+    )
+    run.assert_not_called()
+
+
+def test_failed_python_update_reports_401_from_stderr(monkeypatch, caplog, capsys):
+    process = Mock(
+        stderr=StringIO("401 Unauthorized\n"),
+        wait=Mock(return_value=1),
+    )
+    popen = Mock(return_value=process)
+    monkeypatch.setattr(version.subprocess, "Popen", popen)
+
+    with pytest.raises(version.subprocess.CalledProcessError):
+        version.update_packages(update_r_packages=False)
+
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert captured.err == "401 Unauthorized\n"
+    assert "401 Unauthorized" in caplog.text
+    popen.assert_called_once_with(
+        ["uv", "tool", "upgrade", "statistikkprodukt"],
+        stdout=version.sys.stderr,
+        stderr=version.subprocess.PIPE,
+        text=True,
     )
 
 
@@ -183,14 +229,20 @@ def test_failed_python_update_does_not_run_r_installer(monkeypatch):
     monkeypatch.setattr(version, "should_skip_version_check", lambda: False)
     monkeypatch.setattr(version, "_is_interactive_terminal", lambda: True)
     monkeypatch.setattr("builtins.input", lambda _prompt: "j")
-    run = Mock(side_effect=version.subprocess.CalledProcessError(1, "uv"))
-    monkeypatch.setattr(version.subprocess, "run", run)
+    process = Mock(stderr=StringIO(""), wait=Mock(return_value=1))
+    popen = Mock(return_value=process)
+    monkeypatch.setattr(version.subprocess, "Popen", popen)
 
     with pytest.raises(SystemExit) as exc:
         version.require_compatible_python_version_interactive("last")
 
     assert exc.value.code == 1
-    run.assert_called_once_with(["uv", "tool", "upgrade", "statistikkprodukt"], check=True)
+    popen.assert_called_once_with(
+        ["uv", "tool", "upgrade", "statistikkprodukt"],
+        stdout=version.sys.stderr,
+        stderr=version.subprocess.PIPE,
+        text=True,
+    )
 
 
 def test_python_interactive_decline_does_not_run_uv(monkeypatch):

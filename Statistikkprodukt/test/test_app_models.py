@@ -38,6 +38,7 @@ def test_log_preserves_json_and_long_error_and_handles_unfinished_aggregates(mon
 
     first_row, second_row = logg.som_rader()
     assert json.loads(first_row["konfigurasjon"]) == {"beskrivelse": long_text}
+    assert first_row["sporring_sql"] == first.sporring_sql_innhold
     assert first_row["feilmelding"] == long_text
     assert first_row["status"] == "FEILET"
     assert first_row["db_bruker"] == "testuser"

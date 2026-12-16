@@ -66,6 +66,19 @@ def load_configuration(
                 yml_sql_path_pair.sql.relative_to(path.parent).as_posix()
             )
 
+            try:
+                LOGGER.debug("Leser SQL-fil %s.", yml_sql_path_pair.sql)
+                sql_contents = yml_sql_path_pair.sql.read_text(encoding="utf-8")
+            except OSError as exc:
+                raise ConfigError(
+                    f"SQL-filen kan ikke leses: {yml_sql_path_pair.sql}"
+                ) from exc
+            except UnicodeDecodeError as exc:
+                raise ConfigError(
+                    f"SQL-filen må være kodet som UTF-8: {yml_sql_path_pair.sql}"
+                ) from exc
+            aggregate_data["definisjon"]["sporring_sql_innhold"] = sql_contents
+
         try:
             aggregate_config = AggregateConfiguration.model_validate(
                 aggregate_data, context={"ingen_id_validering": ingen_id_validering}
@@ -232,7 +245,7 @@ def format_validation_error(error: dict[str, Any]) -> str:
     message = str(error.get("msg", ""))
     if message.startswith("Value error, "):
         message = message.removeprefix("Value error, ")
-    if not message or not any(character in message for character in "æøåÆØÅ"):
+    if not message:
         return f"Ugyldig verdi for feltet {location}."
     return f"{location}: {message}"
 
@@ -276,7 +289,7 @@ def _resolve_config_from_terminal(config_key: str) -> str:
             f"Kan ikke lese referansen for {config_key}: "
             "'terminal://' kan bare brukes når standard input er en terminal."
         )
-    value = getpass.getpass(f"Tast inn verdien for {config_key}: ")
+    value = getpass.getpass(f"Tast inn verdien for {config_key}: ", echo_char="*")
     if not value:
         raise ConfigError(
             f"Kan ikke lese referansen for {config_key}: "

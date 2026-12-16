@@ -18,6 +18,13 @@ Use oracledb, ppy2 and pandas. All orchestration and interaction with the databa
 4. **Secret references:** Support the URI forms shown in the configuration example. Google Secret Manager payloads are UTF-8 strings and may contain a flat JSON object. Allow `terminal://` only when stdin is a TTY. Fail if a referenced value is missing.
 5. **SQL contract:** Pass SQL files to Oracle without pre-validating that they contain a `SELECT` statement or have no bind parameters. Do not prevalidate result columns or target column types; Oracle reports incompatibilities when inserting.
 6. **Database writes:** `tabell` is the base name; write the masked data to `{tabell}_prepub` and the debug data to `{tabell}_kontroll`. Schema creation creates both tables with table and column comments. The prepub output has the same columns as the input aggregate, with each configured tellepunkt in its own column. The control output has the dimensions, a `tellepunkt` column naming the tellepunkt, a `verdi` column with its unmasked value, and the suppression markers; each tellepunkt contributes its own rows. `tellepunkt` and `verdi` are reserved column names. Use the configured `kolonne` values as output column names. Do not create uniqueness constraints. Write each "smalt aggregat" in one transaction. If the result has no rows, do not change data rows; synchronize column comments for database output.
+   `_process_aggregate` eier én transaksjon for prepub, kontroll og metadata.
+   Skrivefunksjonene committer eller ruller ikke tilbake selv. Feil eller avbrudd
+   før commit ruller tilbake hele aggregatet; tidligere committede aggregater
+   beholdes. Oracle-kommentarer oppdateres først etter eksplisitt commit, fordi
+   `COMMENT ON` committer implisitt. Kommentarfeil stopper kjøringen med en feil
+   som tydelig sier at dataene allerede er committet og ikke kan rulles tilbake.
+   Ingen kommentarer oppdateres når datatransaksjonen feiler.
 7. **Incremental modes:** The modes operate on the configured period column:
    - `legg_til_nye_perioder` appends periods that do not already exist and logs a warning for periods that already exist.
    - `overskriv_eksisterende_perioder` replaces all periods that are returned by the query. Other periods in the target are not removed.
@@ -33,8 +40,13 @@ Use oracledb, ppy2 and pandas. All orchestration and interaction with the databa
 14. **Container:** Use an Ubuntu base image and install Python and R. Defer a Chainguard-based image.
 15. **Integration tests:** Tests may require Docker and use a fixed host port. CI will not run these tests in parallel.
 16. **Sandboxed test environment:** Copilot runs commands in a sandbox and cannot start the Oracle container itself. Provide `testenv setup` and `testenv teardown` commands that the user runs outside the sandbox. Provide a `testenv pytest -- PYTEST_ARGS` command for the agent; it sets `STATISTIKKPRODUKT_TESTENV_EXTERNAL=1` and forwards every argument after `--` to pytest. `test/conftest.py` detects this variable and connects to the externally managed container instead of creating an `OracleDbContainer`.
-17. **Aggregate registration:** `id` (`aggregate.id`) is an ID from 20000 through 22999 without a NAV prefix. Keep the local registration check behind `StatistikkproduktRegister`. Only `--ingen-id-validering` permits five-digit test IDs from `'00000'` through `'09999'` for development; preserve leading zeroes by using YAML strings. All aggregate IDs in the same configuration must be unique, including test IDs. Database writes must warn that these data must be removed before publication. Database metadata and log fields er named `aggregat_id`.
+17. **Aggregate registration:** `id` (`aggregate.id`) is an ID from 20000 through 21999 without a NAV prefix. Keep the local registration check behind `StatistikkproduktRegister`. Only `--ingen-id-validering` permits five-digit test IDs from `'00000'` through `'09999'` for development; preserve leading zeroes by using YAML strings. All aggregate IDs in the same configuration must be unique, including test IDs. Database writes must warn that these data must be removed before publication. Database metadata and log fields er named `aggregat_id`.
 18. **Metadata and logging:** Store each aggregate's resolved OBT/YAML metadata in `{tabell}_meta`, replacing all rows in one transaction. Metadata columns are `type`, `keyword`, `scope`, `language`, `value`, and database-generated `dvh_lastet_tid`. Prepub, control, metadata, and log tables use `dvh_lastet_tid DATE DEFAULT SYSDATE NOT NULL`. Types are PX, CS, CR, and SQ; scope is currently NULL; languages are NO/EN or NULL for language-independent fields. Metadata values are VARCHAR2 and limited to 4000 UTF-8 bytes without truncation. Column suffixes `__no`/`__en` are currently unsupported and raise NotImplementedError. Append one row per selected aggregate per run to the shared `ost_logg`. Create these tables only through `skjema opprett --db`; do not migrate existing metadata tables during loading. Store log configuration and periods as JSON CLOBs and unbounded log text as CLOBs without truncation. Log naive Europe/Oslo timestamps, the database session user and the program commit hash. Application models belong in `app/models.py`.
+    Metadata erstattes i samme transaksjon som prepub og kontroll. Kjøreloggen
+    skrives i en separat transaksjon etter fullføring eller tilbakerulling.
+    Kommentarfeil gir status `FEILET` selv om aggregatdataene er committet.
+    Hvis tilbakerulling feiler, forkastes tilkoblingen uten å skrive kjørelogg
+    gjennom den, slik at logging ikke kan committe ufullstendige aggregatdata.
 
 ## Workflow
 
@@ -51,6 +63,9 @@ Outline of the program's tasks:
    2. Run SQL to retrieve the selected dataset as pandas dataframe.
    3. Run the R script, pass a dataframe, and receive a dataframe.
    4. Store the resulting dataframe in the selected database or CSV destination.
+      For databasemål: skriv prepub, kontroll og metadata, commit aggregatet,
+      og oppdater deretter kommentarer. CSV og dry-run endrer ikke
+      databasetransaksjoner.
 
 ## User experience
 

@@ -257,6 +257,8 @@ def test_cli_config_check_warns_about_formula(
     aggregate["definisjon"]["variabler"] = [
         {"kolonne": column} for column in ("region", "regionkode", "periode_aar")
     ]
+    aggregate["definisjon"]["statistikkbank"]["stub"] = None
+    aggregate["definisjon"]["statistikkbank"]["heading"] = None
     aggregate_path.write_text(yaml.safe_dump(aggregate), encoding="utf-8")
     monkeypatch.setattr(
         sys, "argv",

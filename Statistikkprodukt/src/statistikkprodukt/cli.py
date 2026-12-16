@@ -4,8 +4,11 @@ import argparse
 import logging
 import os
 from argparse import Namespace
+from datetime import datetime
 from pathlib import Path
 from typing import Any
+
+import pytz
 
 from statistikkprodukt.app import installer_r_pakker, konfig, last, skjema
 from statistikkprodukt.version import (
@@ -24,26 +27,41 @@ LOG_LEVELS = ("DEBUG", "INFO", "WARN", "ERROR")
 LOGGER = logging.getLogger(__name__)
 
 
-class HideInfoFormatter(logging.Formatter):
-    def __init__(self):
-        super().__init__(fmt="%(levelname)s: %(message)s")
+class LocalizedTzFormatter(logging.Formatter):
+    """Formatter som viser loggtidspunkt i Europe/Oslo-tidssone."""
+
+    TZ = pytz.timezone("Europe/Oslo")
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.default_time_format = "%Y-%m-%d %H:%M:%S"
+
+    def formatTime(self, record, datefmt=None):
+        dt = datetime.fromtimestamp(record.created, tz=self.TZ)
+        return dt.strftime(datefmt or self.datefmt or self.default_time_format)
+
+
+class HideInfoFormatter(LocalizedTzFormatter):
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
 
     def format(self, record):
         if record.levelno == logging.INFO:
-            self._style._fmt = "%(message)s"
+            self._style._fmt = "%(asctime)s: %(message)s"
         else:
-            self._style._fmt = "%(levelname)s: %(message)s"
+            self._style._fmt = "%(asctime)s %(levelname)s: %(message)s"
         return super().format(record)
 
 
 def setup_logging(args: Namespace) -> Any | str:
     level = getattr(args, "log_level", "INFO")
+    handler = logging.StreamHandler()
     if level == "INFO":
-        handler = logging.StreamHandler()
         handler.setFormatter(HideInfoFormatter())
-        logging.basicConfig(level=level, handlers=[handler])
     else:
-        logging.basicConfig(level=level, format="%(levelname)s %(name)s: %(message)s")
+        handler.setFormatter(LocalizedTzFormatter(fmt="%(asctime)s %(levelname)s %(name)s: %(message)s"))
+    logging.basicConfig(level=level, handlers=[handler])
     return level
 
 

@@ -89,7 +89,9 @@ def test_metadata_mapping():
         ("PX", "DISCONTINUED", None): "NO",
         ("PX", "OFFICIAL-STATISTICS", None): "YES",
         ("PX", "LAST-UPDATED", None): "2026-11-24 13:45:12",
-        ("CS", "STUB", None): "region,periode",
+        ("PX", "ELIMINATION(region)", None): "I alt",
+        ("CS", "STUB", None): "periode,region",
+        ("CS", "HEADING", None): "STAT_VAR",
         ("CS", "TIMEVAL", None): "periode",
         ("CS", "DATA", None): "antall#1#unit_antall",
         ("CR", "STAT_VAR", "NO"): "statistikkvariabel",
@@ -109,6 +111,55 @@ def test_metadata_mapping():
     assert [row["value"] for row in rows if row["keyword"] == "CONTACT"] == [
         "Datateam##1234#a@example.org", "Analyseteam###b@example.org",
     ]
+
+
+def test_elimination_metadata_only_includes_variables_with_zero_sq():
+    data = aggregate_with_metadata().model_dump(by_alias=True)
+    data["variabler"][0]["statistikkbank"]["sq"] = 1
+    aggregate = Aggregate.model_validate(data)
+
+    rows = metadata_rows(aggregate, resolved_metadata(aggregate), None)
+
+    assert not any(
+        row["type"] == "PX" and row["keyword"].startswith("ELIMINATION(")
+        for row in rows
+    )
+
+
+def test_statistikkbank_layout_metadata_uses_configured_columns():
+    data = aggregate_with_metadata().model_dump(by_alias=True)
+    data["statistikkbank"]["stub"] = [
+        "statistikkvariabel",
+        "periode",
+    ]
+    data["statistikkbank"]["heading"] = ["region"]
+    aggregate = Aggregate.model_validate(data)
+
+    rows = metadata_rows(aggregate, resolved_metadata(aggregate), None)
+
+    assert {
+        row["keyword"]: row["value"]
+        for row in rows
+        if row["type"] == "CS" and row["keyword"] in {"STUB", "HEADING"}
+    } == {
+        "STUB": "STAT_VAR,periode",
+        "HEADING": "region",
+    }
+
+def test_statistikkbank_missing_layout_metadata():
+    data = aggregate_with_metadata().model_dump(by_alias=True)
+    data["statistikkbank"]["stub"] = None
+    data["statistikkbank"]["heading"] = None
+    aggregate = Aggregate.model_validate(data)
+
+    rows = metadata_rows(aggregate, resolved_metadata(aggregate), None)
+
+    actual = {
+        row["keyword"]: row["value"]
+        for row in rows
+        if row["type"] == "CS" and row["keyword"] in {"STUB", "HEADING"}
+    }
+    assert actual == {"STUB": "periode,region", "HEADING": "STAT_VAR"}
 
 
 def test_cr_names_are_normalized_by_variable_type():
@@ -169,6 +220,8 @@ def test_optional_data_settings(precision, unit, expected):
 @pytest.mark.parametrize("field", ["periodisering", "variabler", "tellepunkter"])
 def test_language_columns_are_rejected_before_database_write(field, suffix):
     data = aggregate_with_metadata().model_dump(by_alias=True)
+    data["statistikkbank"]["stub"] = None
+    data["statistikkbank"]["heading"] = None
     variable = data[field] if field == "periodisering" else data[field][0]
     column = f"{variable['kolonne']}__{suffix}"
     variable["kolonne"] = column
@@ -208,7 +261,7 @@ def test_last_updated_skips_timestamp_query_when_prepub_table_is_missing():
     )
 
 
-def test_write_replaces_metadata_transactionally():
+def test_write_replaces_metadata_in_callers_transaction():
     aggregate = aggregate_with_metadata()
     metadata = resolved_metadata(aggregate)
     last_updated = datetime(2026, 11, 24, 13, 45, 12)
@@ -229,11 +282,11 @@ def test_write_replaces_metadata_transactionally():
     assert [call[0] for call in cursor.method_calls] == [
         "execute", "fetchone", "execute", "fetchone", "execute", "executemany",
     ]
-    connection.commit.assert_called_once()
+    connection.commit.assert_not_called()
     connection.rollback.assert_not_called()
 
 
-def test_failed_insert_rolls_back_delete():
+def test_failed_metadata_insert_leaves_rollback_to_caller():
     aggregate = aggregate_with_metadata()
     connection = MagicMock()
     cursor = connection.cursor.return_value.__enter__.return_value
@@ -241,7 +294,7 @@ def test_failed_insert_rolls_back_delete():
     cursor.executemany.side_effect = ValueError("Innsetting feilet")
     with pytest.raises(ValueError, match="Innsetting feilet"):
         write_metadata_table(connection, "TEST", aggregate, resolved_metadata(aggregate))
-    connection.rollback.assert_called_once()
+    connection.rollback.assert_not_called()
     connection.commit.assert_not_called()
 
 

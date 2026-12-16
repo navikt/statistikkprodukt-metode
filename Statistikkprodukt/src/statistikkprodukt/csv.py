@@ -9,7 +9,7 @@ LOGGER = logging.getLogger(__name__)
 
 def read_csv(directory: Path, aggregate: Aggregate) -> pd.DataFrame:
     """Leser og validerer aggregatets CSV-inndata."""
-    path = directory / f"{aggregate.tabell}.csv"
+    path = (directory / f"{aggregate.tabell}.csv").resolve()
     LOGGER.debug("Leser CSV-fil %s.", path)
     try:
         period_columns = {
@@ -72,19 +72,20 @@ def write_csv(
         dry_run: bool,
 ) -> None:
     """Skriver aggregatresultatet til {name}.csv med konfigurert inkrementell oppførsel."""
-    path = directory / f"{name}.csv"
+    path = (directory / f"{name}.csv").resolve()
     if frame.empty and not full_relast:
-        print(f"Ingen rader for {name}; CSV-filen endres ikke.")
+        LOGGER.info(f"Ingen rader for {name}; CSV-filen endres ikke.")
         return
 
     if aggregate.inkrementell_strategi != IncrementalMode.OVERSKRIV_EKSISTERENDE_PERIODER:
         LOGGER.warning("CSV filer overskrives også når inkrementell modus er satt til %s.",
                        aggregate.inkrementell_strategi.value)
 
-    LOGGER.debug("Skriver %d rader til %s (dry_run=%s).", len(frame), path, dry_run)
     if dry_run:
-        print(f"Ville skrevet {len(frame)} rader til {path}.")
+        LOGGER.info(f"Ville skrevet {len(frame)} rader til {path} (dry_run=True).")
         return
+    else:
+        LOGGER.info("Skriver %d rader til %s.", len(frame), path)
 
     directory.mkdir(parents=True, exist_ok=True)
     frame.to_csv(path, index=False)
