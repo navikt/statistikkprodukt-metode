@@ -348,9 +348,9 @@ def test_create_tables_writes_column_comments_to_all_comments(
     aggregate = config.aggregater[0]
     aggregate.tabell = f"sb_test_{uuid4().hex[:12]}"
     aggregate.sporring_sql = "create_test.sql"
-    (tmp_path / aggregate.sporring_sql).write_text(
-        "select cast('2025M01' as varchar2(7)) as periode, 'Oslo' as region, 10 as antall from dual",
-        encoding="utf-8",
+    aggregate.sporring_sql_innhold = (
+        "select cast('2025M01' as varchar2(7)) as periode, 'Oslo' as region, "
+        "10 as antall from dual"
     )
 
     column_metadata = {
@@ -855,7 +855,7 @@ def test_process_aggregate_only_masks_selected_periods(
     aggregate = config.aggregater[0]
     aggregate.tabell = table
     aggregate.inkrementell_strategi = IncrementalMode(mode)
-    (tmp_path / aggregate.sporring_sql).write_text(
+    aggregate.sporring_sql_innhold = (
         "select '2025M01' as periode, 'Oslo' as region, 10 as antall from dual "
         "union all select '2025M02', 'Oslo', 20 from dual "
         "union all select '2025M03', 'Oslo', 30 from dual;"

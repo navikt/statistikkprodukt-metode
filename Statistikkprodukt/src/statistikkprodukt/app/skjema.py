@@ -6,7 +6,7 @@ from pathlib import Path
 
 import oracledb
 from statistikkprodukt import oracle
-from statistikkprodukt.app.last import _connect, _read_sql, _select_aggregates
+from statistikkprodukt.app.last import _connect, _select_aggregates
 from statistikkprodukt.config import Aggregate, Configuration, validate_identifier
 from statistikkprodukt.oracle.utils import execute_sql
 
@@ -49,7 +49,7 @@ def create_tables(
 
             LOGGER.debug("Mangler tabeller for %s: %s.", aggregate.tabell, [name for name, _ in missing])
             metadata = oracle.read_metadata(connection, schema, aggregate)
-            sql = _read_sql(aggregate, config_directory)
+            sql = aggregate.sporring_sql_innhold
             statements_by_table = defaultdict(list)
             for table_name, is_kontroll_tabell in missing:
                 statements = statements_by_table[table_name]

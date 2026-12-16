@@ -451,7 +451,7 @@ def _fetch_periods(
         data = csv.read_csv(directory, aggregate)
         available = set(data[aggregate.periodisering.kolonne].dropna())
     else:
-        sql_text = _read_sql(aggregate, config_directory)
+        sql_text = aggregate.sporring_sql_innhold
         try:
             available = oracle.read_periods(
                 transfer.connection,
@@ -466,16 +466,6 @@ def _fetch_periods(
         transfer.connection, configuration.connection.schema_name, aggregate
     )
     return available, existing
-
-
-def _read_sql(aggregate: Aggregate, config_directory: Path) -> str:
-    """Leser SQL-filen relativt til konfigurasjonen."""
-    sql_path = (config_directory / aggregate.sporring_sql).resolve()
-    LOGGER.debug("Leser SQL-fil %s.", sql_path)
-    try:
-        return sql_path.read_text(encoding="utf-8")
-    except OSError as exc:
-        raise ValueError(f"SQL-filen kan ikke leses: {sql_path}") from exc
 
 
 def _read_input(
@@ -501,7 +491,7 @@ def _read_input(
         if transfer.connection is None:
             raise RuntimeError("Databasetilkobling mangler.")
 
-        sql_text = _read_sql(aggregate, config_directory)
+        sql_text = aggregate.sporring_sql_innhold
         try:
             return oracle.read_query(
                 transfer.connection, sql_text, aggregate, periods_to_load=periods_to_load

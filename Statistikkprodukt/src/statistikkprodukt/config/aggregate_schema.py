@@ -373,6 +373,10 @@ class Aggregate(StrictModel):
         )
     )
 
+    sporring_sql_innhold: NonEmptyString = Field(
+        description="SQL-innhold fra filen som henter data. Internt."
+    )
+
     @field_validator("tabell")
     @classmethod
     def validate_derived_table_names(cls, value: str) -> str:

@@ -171,7 +171,7 @@ class Kjorelogg:
                 "formula": aggregate.formula,
                 "prikking": int(aggregate.prikking),
                 "saerskilt": int(aggregate.saerskilt),
-                "sporring_sql": aggregate.sporring_sql,
+                "sporring_sql": aggregate.sporring_sql_innhold,
                 "perioder": (
                     json.dumps(resultat.perioder, ensure_ascii=False)
                     if resultat else None

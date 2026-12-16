@@ -231,7 +231,7 @@ def test_fetch_periods_from_source_and_target(monkeypatch, tmp_path, csv_input):
     aggregate = config.aggregater[0]
     connection = MagicMock()
     sql = "select periode, region, antall from kilde;"
-    (tmp_path / aggregate.sporring_sql).write_text(sql)
+    aggregate.sporring_sql_innhold = sql
     read_source = MagicMock(return_value={"2025M01", "2025M02"})
     read_target = MagicMock(return_value={"2025M01"})
     monkeypatch.setattr(oracle, "read_periods", read_source)

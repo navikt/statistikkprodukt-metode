@@ -39,6 +39,7 @@ def configuration():
                     "tabell": AGGREGATE_NAME,
                     "referanse-tabell": "OBT_TABELL",
                     "sporring_sql": "select.sql",
+                    "sporring_sql_innhold": "select 1 from dual",
                     "statistikkbank": {
                         "subject": "Befolkning",
                         "subject-code": "AM",
@@ -711,7 +712,10 @@ aggregater:
 """,
         encoding="utf-8",
     )
-    (aggregate_directory / f"{AGGREGATE_NAME}.sql").write_text("select 1 from dual")
+    sql_contents = "\nselect 1 from dual;\n"
+    (aggregate_directory / f"{AGGREGATE_NAME}.sql").write_text(
+        sql_contents, encoding="utf-8"
+    )
     (aggregate_directory / f"{AGGREGATE_NAME}.yml").write_text(
         """
 version: 1
@@ -745,6 +749,7 @@ definisjon:
 
     assert config.aggregater[0].tabell == AGGREGATE_NAME
     assert config.aggregater[0].sporring_sql == f"aggregater/{AGGREGATE_NAME}.sql"
+    assert config.aggregater[0].sporring_sql_innhold == sql_contents
 
 
 def test_aggregate_names_must_be_unique_across_search_paths(tmp_path):
