@@ -31,15 +31,20 @@ def update_packages(*, update_r_packages: bool = True) -> None:
     """Oppdaterer Python-verktøyet og installerer deretter R-avhengighetene."""
     LOGGER.info("Oppdaterer Python-pakken.")
     command = ["uv", "tool", "upgrade", "statistikkprodukt"]
-    process = subprocess.Popen(command, stdout=subprocess.PIPE, text=True)
-    if process.stdout is None:
-        raise RuntimeError("Oppgraderingsprosessen har ikke tilgjengelig standard output.")
+    process = subprocess.Popen(
+        command,
+        stdout=sys.stderr,
+        stderr=subprocess.PIPE,
+        text=True,
+    )
+    if process.stderr is None:
+        raise RuntimeError("Oppgraderingsprosessen har ikke tilgjengelig standard error.")
 
     captured_output = []
-    with process.stdout:
-        for line in iter(process.stdout.readline, ""):
-            sys.stdout.write(line)
-            sys.stdout.flush()
+    with process.stderr:
+        for line in iter(process.stderr.readline, ""):
+            sys.stderr.write(line)
+            sys.stderr.flush()
             captured_output.append(line)
 
     returncode = process.wait()

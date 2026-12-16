@@ -138,7 +138,7 @@ def test_python_interactive_update_runs_python_and_r_updates(monkeypatch, caplog
     monkeypatch.setattr(version, "should_skip_version_check", lambda: False)
     monkeypatch.setattr(version, "_is_interactive_terminal", lambda: True)
     monkeypatch.setattr("builtins.input", lambda _prompt: "j")
-    process = Mock(stdout=StringIO(""), wait=Mock(return_value=0))
+    process = Mock(stderr=StringIO(""), wait=Mock(return_value=0))
     popen = Mock(return_value=process)
     monkeypatch.setattr(version.subprocess, "Popen", popen)
     run = Mock()
@@ -150,7 +150,8 @@ def test_python_interactive_update_runs_python_and_r_updates(monkeypatch, caplog
     assert exc.value.code == 0
     popen.assert_called_once_with(
         ["uv", "tool", "upgrade", "statistikkprodukt"],
-        stdout=version.subprocess.PIPE,
+        stdout=version.sys.stderr,
+        stderr=version.subprocess.PIPE,
         text=True,
     )
     run.assert_called_once_with(["statistikkprodukt", "installer-r-pakker"], check=True)
@@ -158,7 +159,7 @@ def test_python_interactive_update_runs_python_and_r_updates(monkeypatch, caplog
 
 
 def test_update_packages_runs_python_then_r_installer():
-    process = Mock(stdout=StringIO(""), wait=Mock(return_value=0))
+    process = Mock(stderr=StringIO(""), wait=Mock(return_value=0))
     popen = Mock(return_value=process)
     run = Mock()
 
@@ -169,14 +170,15 @@ def test_update_packages_runs_python_then_r_installer():
 
     popen.assert_called_once_with(
         ["uv", "tool", "upgrade", "statistikkprodukt"],
-        stdout=version.subprocess.PIPE,
+        stdout=version.sys.stderr,
+        stderr=version.subprocess.PIPE,
         text=True,
     )
     run.assert_called_once_with(["statistikkprodukt", "installer-r-pakker"], check=True)
 
 
 def test_update_packages_can_skip_r_installer(capsys):
-    process = Mock(stdout=StringIO("upgrade output\n"), wait=Mock(return_value=0))
+    process = Mock(stderr=StringIO("upgrade output\n"), wait=Mock(return_value=0))
     popen = Mock(return_value=process)
     run = Mock()
 
@@ -186,19 +188,20 @@ def test_update_packages_can_skip_r_installer(capsys):
         version.update_packages(update_r_packages=False)
 
     captured = capsys.readouterr()
-    assert captured.out == "upgrade output\n"
-    assert captured.err == ""
+    assert captured.out == ""
+    assert captured.err == "upgrade output\n"
     popen.assert_called_once_with(
         ["uv", "tool", "upgrade", "statistikkprodukt"],
-        stdout=version.subprocess.PIPE,
+        stdout=version.sys.stderr,
+        stderr=version.subprocess.PIPE,
         text=True,
     )
     run.assert_not_called()
 
 
-def test_failed_python_update_reports_401_from_stdout(monkeypatch, caplog, capsys):
+def test_failed_python_update_reports_401_from_stderr(monkeypatch, caplog, capsys):
     process = Mock(
-        stdout=StringIO("401 Unauthorized\n"),
+        stderr=StringIO("401 Unauthorized\n"),
         wait=Mock(return_value=1),
     )
     popen = Mock(return_value=process)
@@ -208,12 +211,13 @@ def test_failed_python_update_reports_401_from_stdout(monkeypatch, caplog, capsy
         version.update_packages(update_r_packages=False)
 
     captured = capsys.readouterr()
-    assert captured.out == "401 Unauthorized\n"
-    assert captured.err == ""
+    assert captured.out == ""
+    assert captured.err == "401 Unauthorized\n"
     assert "401 Unauthorized" in caplog.text
     popen.assert_called_once_with(
         ["uv", "tool", "upgrade", "statistikkprodukt"],
-        stdout=version.subprocess.PIPE,
+        stdout=version.sys.stderr,
+        stderr=version.subprocess.PIPE,
         text=True,
     )
 
@@ -225,7 +229,7 @@ def test_failed_python_update_does_not_run_r_installer(monkeypatch):
     monkeypatch.setattr(version, "should_skip_version_check", lambda: False)
     monkeypatch.setattr(version, "_is_interactive_terminal", lambda: True)
     monkeypatch.setattr("builtins.input", lambda _prompt: "j")
-    process = Mock(stdout=StringIO(""), wait=Mock(return_value=1))
+    process = Mock(stderr=StringIO(""), wait=Mock(return_value=1))
     popen = Mock(return_value=process)
     monkeypatch.setattr(version.subprocess, "Popen", popen)
 
@@ -235,7 +239,8 @@ def test_failed_python_update_does_not_run_r_installer(monkeypatch):
     assert exc.value.code == 1
     popen.assert_called_once_with(
         ["uv", "tool", "upgrade", "statistikkprodukt"],
-        stdout=version.subprocess.PIPE,
+        stdout=version.sys.stderr,
+        stderr=version.subprocess.PIPE,
         text=True,
     )
 
