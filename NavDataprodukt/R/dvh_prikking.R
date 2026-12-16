@@ -28,7 +28,7 @@ dvh_prikking <- function(data, formula, tallKol, prikking, saerskilt,  periodeKo
   saerskilt_ja <- isTRUE(as.logical(saerskilt))
 
   if(!prikking_ja){
-    maxN_val     <- 0
+    maxN_val     <- -1
     protectZeros <- FALSE
   }else if(saerskilt_ja){
     maxN_val     <- 20
