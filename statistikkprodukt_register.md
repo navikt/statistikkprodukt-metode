@@ -9,3 +9,4 @@
 | 20008 | Team familie | ost_fa_kontantstotte_kvartal_alder_kjonn |
 | 20009 | Team familie | ost_fa_kontantstotte_kvartal_fylke |
 | 20010 | Team familie | ost_fa_barnebidrag_kvartal_fylke |
+| 20011 | Team familie | ost_fa_barnebidrag_kvartal_alder_kjonn |
