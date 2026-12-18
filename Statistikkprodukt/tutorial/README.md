@@ -114,6 +114,11 @@ statistikkprodukt skjema opprett --konfig-fil konfigurasjon.yml --ingen-id-valid
 statistikkprodukt last --konfig-fil konfigurasjon.yml --ingen-id-validering
 ```
 
+Som standard skrives alle smale aggregater listet i konfigurasjons-filen. Vil man kun kjøre enkelte kan disse utvelges med navn:
+```shell
+statistikkprodukt last ost_ga_befolkning_mnd_alder ost_ga_befolkning_mnd_kjonn
+```
+
 Ønsker man å kjøre til csv, kan man benytte:  
 ```shell
 statistikkprodukt last --konfig-fil konfigurasjon.yml --ingen-id-validering --maal=csv
@@ -132,6 +137,33 @@ select * from ost_ga_befolkning_mnd_alder_kontroll;
 ```
 
 <br><br>
+
+# Konfigurasjonsmuligheter
+
+- `--ingen-id-validering` tillater bruk av test-ID-er (00000–09999) som ikke finnes i registeret.
+- `--dry-run` viser planlagte endringer uten å modifisere data.
+- `--kilde`/`--maal` er enten `db` (default) eller `csv`
+- `--kilde-mappe`/`--maal-mappe` angir mappene for CSV-filer (default: `data_inn` og `data_ut`)
+- `--log-level=DEBUG` for å se mer detaljer om hva som skjer.
+- `--period/-p` for å begrense til én periode uansett inkrementell strategi. Kan brukes flere ganger.
+- `--full-relast` sletter alle eksisterende data og laster alle kildens rader på nytt.
+
+Perioder i `--period/-p` og i CSV-/Oracle-data må være år (`2025`), måned
+(`2025M01`–`2025M12`) eller kvartal (`2025K1`–`2025K4`).
+
+Man har følgende muligheter i verktøyet:
+- Skrive fra Oracle til Oracle, normal ETL.
+- Skrive fra CSV-filer til CSV-filer, uten Oracle-tilkobling, blant annet for testing.
+- Skrive fra Oracle til CSV-filer, blant annet for testing.
+- Skrive fra CSV-filer til Oracle, for eventuell manuell overstyring.
+
+## Muligheter
+
+`--konfig-fil` kan erstattes med miljøvariabelen `STATISTIKKPRODUKT_AGGREGAT_CONFIG`.  
+
+Gyldig konfigurasjon gir avslutningskode `0`; konfigurasjonsfeil gir `2`.  
+
+Uten `--db` vises bare DDL.  
 
 # Eksempel IKKE FERDIG
 
@@ -161,6 +193,10 @@ data_ut/
 konfigurasjon.yml
 ```
 
+> [!WARNING]
+> Legg `*.csv` inn i din `.gitignore`-fil og benytt `git add -f min_fil.csv`, for å unngå å sjekke inn
+> csv filer med produksjonsdata ved et uhell.
+
 Kjør eksempelet først, som ikke bruker databasen (se [kjør mot databasen](#kjør-mot-databasen)). Eksempelet leser to CSV-filer fra `tutorial` og skriver resultatene til `tutorial`:
 
 ```sh
@@ -171,38 +207,6 @@ statistikkprodukt last \
   --maal=csv
 ```
 
-Konfigurasjonsmuligheter:
-- `--ingen-id-validering` tillater bruk av test-ID-er (00000–09999) som ikke finnes i registeret.
-- `--dry-run` viser planlagte endringer uten å modifisere data.
-- `--kilde`/`--maal` er enten `db` (default) eller `csv`
-- `--kilde-mappe`/`--maal-mappe` angir mappene for CSV-filer (default: `data_inn` og `data_ut`)
-- `--log-level=DEBUG` for å se mer detaljer om hva som skjer.
-- `--period/-p` for å begrense til én periode uansett inkrementell strategi. Kan brukes flere ganger.
-- `--full-relast` sletter alle eksisterende data og laster alle kildens rader på nytt.
-
-Perioder i `--period/-p` og i CSV-/Oracle-data må være år (`2025`), måned
-(`2025M01`–`2025M12`) eller kvartal (`2025K1`–`2025K4`).
-
-Det betyr man kan:
-- Skrive fra Oracle til Oracle, normal ETL.
-- Skrive fra CSV-filer til CSV-filer, uten Oracle-tilkobling, bra for testing.
-- Skrive fra Oracle til CSV-filer, bra for testing.
-- Skrive fra CSV-filer til Oracle, for eventuell manuell overstyring.
-
-Som standard skrives alle små aggregater. Enkelte kan utvelges med navn:
-```shell
-statistikkprodukt last ost_ga_befolkning_mnd_alder ost_ga_befolkning_mnd_kjonn
-```
-
-> [!WARNING]
-> Legg `*.csv` til din `.gitignore` og heller bruke `git add -f min_fil.csv`, for å unngå å sjekke inn
-> csv filer med produksjonsdata ved et uhell.
-
-## Muligheter
-
-`--konfig-fil` kan erstattes med miljøvariabelen `STATISTIKKPRODUKT_AGGREGAT_CONFIG`.
-
-Gyldig konfigurasjon gir avslutningskode `0`; konfigurasjonsfeil gir `2`.
 
 ## Kjør mot databasen
 
@@ -218,9 +222,3 @@ connection:
   user: my_user[my_schema]
   password: terminal://
 ```
-
-
-
-Uten `--db` vises bare DDL.
-
-
