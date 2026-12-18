@@ -8,7 +8,7 @@ Forbehold:
 - Oracle database med eierskjema tilgang.
 - Verktøyet kan benyttes med kun csv-filer, men for full utnyttelse må man kunne lese/skrive til Oracle.
 
-
+<br><br>
 
 ## Oppsett
 
