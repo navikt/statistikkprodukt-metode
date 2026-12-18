@@ -8,6 +8,8 @@ Forbehold:
 - Oracle database med eierskjema tilgang.
 - Verktøyet kan benyttes med kun csv-filer, men for full utnyttelse må man kunne lese/skrive til Oracle.
 
+
+
 ## Oppsett
 
 1. Åpne brannmur for utvalgte adresser i Knast:  
