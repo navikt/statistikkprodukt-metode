@@ -33,12 +33,12 @@ pypi-auth
 uv tool install git+https://github.com/navikt/statistikkprodukt-metode
 ```
 
-4. Verktøyet skal nå være tilgjengelig overalt i KNAST. Du kan teste at den fungerer ved å kjøre:
+4.1 Verktøyet skal nå være tilgjengelig overalt i KNAST. Du kan teste at den fungerer ved å kjøre:
 ```shell
 statistikkprodukt --help
 ```
 
-4.1 Du kan utforske alle kommandoene som er tilgjengelige ved å kjøre:
+4.2 Du kan utforske alle kommandoene som er tilgjengelige ved å kjøre:
 ```shell
 # Bygge smale aggregater
 statistikkprodukt last --help
