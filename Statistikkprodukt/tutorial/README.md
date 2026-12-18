@@ -1,9 +1,16 @@
-Denne siden fører det skritt for skritt hvordan du tar `statistikkprodukt` verktøyet i bruk for å lage smale aggregater til bruk i statistikkbank.
+# Hvordan benytte verktøyet
 
-Tutorialen antar at du kjører dette i KNAST. Du får mest nytte av det om du har tilgang til en Oracle database med eierskjema tilgang, for eksempel i DVH-U. Men det er også mulig å følge med og kun jobbe med lokale CSV filer.
+Denne siden beskriver hvordan du tar i bruk `statistikkprodukt`-verktøyet for å lage smale aggregater.
+
+Forbehold: 
+
+Tutorialen baseres på kjøring i KNAST,
+Oracle database med eierskjema tilgang.
+Verktøyet kan benyttes med kun csv-filer, men for full utnyttelse må man kunne lese/skrive til Oracle.
 
 # Oppsett
 
+1. Åpne brannmur for utvalgte adresser i Knast:
 Legg inn følgende brannmurregler på https://data.ansatt.nav.no/user/knast, ved å klikke på "Internett" og så "Legg til" ved "Tidsbegrensede åpninger". Velg "Koderepository" som type og 4 timer som varighet.
 
 - packagemanager.posit.co/*
@@ -11,25 +18,27 @@ Legg inn følgende brannmurregler på https://data.ansatt.nav.no/user/knast, ved
 - codeload.github.com/navikt/statistikkprodukt-metode/*
 - raw.githubusercontent.com/navikt/statistikkprodukt-metode/*
 
+2. I terminalen i Knast:
 Autentisere deg for å kunne nedlaste python pakker:
 ```shell
 gcloud auth login
+# gjerne kjør "clear" for å fjerne den genererte secreten
 # pypi-auth må kjøres en gang i timen. Dataplattform jobber med en enklere løsning.
 pypi-auth 
 ```
 
-Installer `statistikkprodukt` med uv:
+3. Installer `statistikkprodukt` fra github med uv:
 ```shell
 # legg til @branch eller @tag for å velge versjon
 uv tool install git+https://github.com/navikt/statistikkprodukt-metode
 ```
 
-Nå er den tilgjengelig overalt i KNAST. Du kan teste at den fungerer ved å kjøre:
+4. Verktøyet skal nå være tilgjengelig overalt i KNAST. Du kan teste at den fungerer ved å kjøre:
 ```shell
 statistikkprodukt --help
 ```
 
-Du kan utforske alle kommandoene som er tilgjengelige ved å kjøre:
+4.1 Du kan utforske alle kommandoene som er tilgjengelige ved å kjøre:
 ```shell
 # Bygge smale aggregater
 statistikkprodukt last --help
@@ -41,12 +50,57 @@ statistikkprodukt oppdater --help
 statistikkprodukt skjema opprett --help
 ```
 
-Oppdater for å installere alle R-pakker:
+5. Installer R-pakkene (algoritmen som kjører prikkemetoden):
 ```shell
 statistikkprodukt oppdater
 ```
 
 På spørsmålet "Would you like to create a personal library" skal du svare "Yes", og "Y" på "Do you want to continue". Om dette feiler, sjekk brannmuråpningene, ellers ta kontakt med teamet. Om alt har godt bra, skal de siste få linjene inneholde `R-pakker installert og funksjonstest fullført.`.
+
+
+6.1 Tilrettelegg konfigurasjons-filen:
+Følg malen for 
+
+6.2 Tilrettelegg sql-filen for det smale aggregatet
+
+6.3 Tilrettelegg metadata-yaml-filen for det smale aggregatet
+
+7. Valider filene fra punkt 6:
+
+```sh
+statistikkprodukt konfig sjekk --konfig-fil konfigurasjon.yml
+
+# For eksempler med test-ID-er
+statistikkprodukt konfig sjekk --konfig-fil konfigurasjon.yml --ingen-id-validering
+```
+
+8. Opprett tabeller i databasen (hvis csv ikke benyttes)
+Opprett logg, resultat- og metadatatabellene (se [Databaseskjema](#databaseskjema) for detaljer):
+
+```shell
+cd Statistikkprodukt/tutorial
+statistikkprodukt skjema opprett --konfig-fil konfigurasjon.yml --ingen-id-validering --db
+```
+
+9. Kjør opp smalt aggregat (last) fra databasen til databasen:
+```shell
+statistikkprodukt last --konfig-fil konfigurasjon.yml --ingen-id-validering
+```
+
+Ønsker man å kjøre til csv, kan man benytte:
+```shell
+statistikkprodukt last --konfig-fil konfigurasjon.yml --ingen-id-validering --maal=csv
+```
+
+CSV filene i `data_ut` overskrives. Du kan slette dem for å verifisere at data kommer inn det.
+
+
+
+10. Sjekk resultatene i Oracle:
+```sql
+select * from ost_ga_befolkning_mnd_alder_kontroll;
+-- ... og andre ost tabeller
+```
 
 # Eksempel 
 
@@ -66,7 +120,7 @@ curl -sL https://github.com/navikt/statistikkprodukt-metode/archive/main.tar.gz 
 
 Du skal nå se følgende mapper og filter:
 ```
-# Definisjon av småaggregater
+# Definisjon av smale aggregater
 aggregater/
 # Test data som brukes i eksempelet
 data_inn/
@@ -113,16 +167,7 @@ statistikkprodukt last ost_ga_befolkning_mnd_alder ost_ga_befolkning_mnd_kjonn
 > Legg `*.csv` til din `.gitignore` og heller bruke `git add -f min_fil.csv`, for å unngå å sjekke inn
 > csv filer med produksjonsdata ved et uhell.
 
-## Sjekk konfigurasjonen
-
-Valider hovedkonfigurasjonen, aggregatdefinisjonene og ID-er mot statistikkproduktregisteret:
-
-```sh
-statistikkprodukt konfig sjekk --konfig-fil konfigurasjon.yml
-
-# For eksempler med test-ID-er
-statistikkprodukt konfig sjekk --konfig-fil konfigurasjon.yml --ingen-id-validering
-```
+## Muligheter
 
 `--konfig-fil` kan erstattes med miljøvariabelen `STATISTIKKPRODUKT_AGGREGAT_CONFIG`.
 
@@ -143,29 +188,8 @@ connection:
   password: terminal://
 ```
 
-Opprett logg, resultat- og metadatatabellene (se [Databaseskjema](#databaseskjema) for detaljer):
 
-```shell
-cd Statistikkprodukt/tutorial
-statistikkprodukt skjema opprett --konfig-fil konfigurasjon.yml --ingen-id-validering --db
-```
 
 Uten `--db` vises bare DDL.
 
-Kjør lasten fra databasen til csv:
-```shell
-statistikkprodukt last --konfig-fil konfigurasjon.yml --ingen-id-validering --maal=csv
-```
 
-CSV filene i `data_ut` overskrives. Du kan slette de for å verifisere at data kommer inn det.
-
-Kjør lasten fra databasen til databasen:
-```shell
-statistikkprodukt last --konfig-fil konfigurasjon.yml --ingen-id-validering
-```
-
-Sjekk resultatene i Oracle:
-```sql
-select * from ost_ga_befolkning_mnd_alder_kontroll;
--- ... og andre ost tabeller
-```
