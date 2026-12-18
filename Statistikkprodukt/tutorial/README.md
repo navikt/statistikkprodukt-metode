@@ -67,22 +67,24 @@ statistikkprodukt skjema opprett --help
 statistikkprodukt oppdater
 ```
 
-På spørsmålet "Would you like to create a personal library" skal du svare "Yes", og "Y" på "Do you want to continue". Om dette feiler, sjekk brannmuråpningene, ellers ta kontakt med teamet. Om alt har godt bra, skal de siste få linjene inneholde `R-pakker installert og funksjonstest fullført.`.
+På spørsmålet "Would you like to create a personal library" skal du svare "Yes", og "Y" på "Do you want to continue".  
+Ved suksess vil de siste få linjene inneholde `R-pakker installert og funksjonstest fullført.`.  
+Om dette feiler, sjekk feilmeldingene. Ved behov kontakt teamet for bistand.
 
 <br><br>
 
 6.1 Tilrettelegg konfigurasjons-filen:  
-Følg malen for oppsett av database-konfigurasjon og liste med smale aggregat.  
+Følg malen for oppsett av database-konfigurasjon og liste med smale aggregat. Se tutorial/konfigurasjon.yml  
 
 <br><br>
 
 6.2 Tilrettelegg sql-filen for det smale aggregatet:  
-Følg navnestandarden for smalt aggregat og sett opp en optimalisert SQL-spørring for det smale aggregatet. Dette innebærer å gjennomføre aggregeringer for eks, for å redusere størrelsen på data som sendes inn i verktøyet.  
+Følg navnestandarden for smalt aggregat og sett opp en optimalisert SQL-spørring for det smale aggregatet. Dette innebærer å gjennomføre aggregeringer for eks, for å redusere størrelsen på data som sendes inn i verktøyet. Se tutorial/aggregater/..sql som eksempel  
 
 <br><br>
 
 6.3 Tilrettelegg metadata-yaml-filen for det smale aggregatet:  
-Følg malen for yaml-filen og fyll inn feltene som er påkrevd, og avgjør om du vil fylle ut de som er valgfrie. De valgfri kan evt kommenteres bort.  
+Følg malen for yaml-filen og fyll inn feltene som er påkrevd, og avgjør om du vil fylle ut de som er valgfrie. De valgfri kan evt kommenteres bort. Se tutorial/aggregater/..yml  
 
 <br><br>
 
