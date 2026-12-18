@@ -1,18 +1,30 @@
 # Statistikkprodukt
 
-`statistikkprodukt` er et verktøy for datateam for å lage statistikkaggregater med Gaussian Suppression prikking/maskering av små verdier for personvernhensyn.
+`statistikkprodukt` er et verktøy for datateam som produserer statistikkaggregater basert på en sql-spørring og metdatadata. Verktøyet inkluderer valg for prikking/maskering (Gaussian Suppression) basert på personvernskravene til Nav.
 
-Verktøyet forbereder metadata til generering av PX-filer for Statistikkbanken. På sikt skal det bli mulig å bruke verktøyet også utenfor Statistikkbank konktekst.
+Begrep:
+- Statistikkprodukt: Ett datasett som er tilrettelagt for statistisk bruk.
+- Bredt aggregat: Tabeller med prefiks "obt" (one big table), som inneholder alle tilgjengelige dimensjoner relevant for tellepunktene som skal benyttes til statistikk. Eget statistikkprodukt til internt bruk.
+- Smalt aggregat: Subset av bredt aggregat. Tabeller med prefiks "ost" (one small table). Inneholder et spisset utvalg av dimensjoner for tellepunktene som skal presenteres i statistikken. Det smale aggregatet kan være prikket. Eget statistikkprodukt for intern bruk. Smalt aggregat kan også publiseres til Statistikkbank, som der vil være et statistikkprodukt for ekstern bruk.
+- PX-fil: Statistikkbankens filformat med bestemt struktur.
+- Prikking: Statistisk metode for å skjule personssensitive data slik at personer i statistikken ikke skal kunne avsløres.
+- Prepub: prepublisert datasett, kun tilgjengelig for aktuelle brukere.
+
+Verktøyet er satt opp med python, som kaller på en algoritme i R. Verktøyet er ikke laget for å bli benyttet med dbt-spørringer per tid.
+
+Verktøyet produserer smale aggregater som interne statistikkprodukt, som kan benyttes videre i Navs Statistikkbank.
+
+Verktøyet prosesserer metadata og genererer en tabell for generering av PX-filer til Statistikkbanken. 
 
 Verktøyet konfigureres med yaml filer og kan håndtere flere aggregater samtidig.
 
-For hver aggregat:
-- Lese data fra Oracle/CSV inkrementell
-- Kjøre Gaussian Suppression algoritme implementert i R for hver aggregat
-- Lagre resultatet i Oracle/CSV
-- Les metadata fra en bredt aggregat tabell (obt), oppdater fra konfigurasjonsfilen, skriv som databasekommentarer
+For hvert aggregat:
+- Leses data fra Oracle/CSV inkrementell
+- Kjøres Gaussian Suppression algoritmen implementert i R, for én og én periode. Velger man å ikke prikke data, vil algoritmen fremdeles generere totaler basert på det valgte forholdet mellom variablene (satt i "formula")
+- Lagres resultatet i Oracle/CSV
+- Leses metadata fra grunnlagstabellen (det brede aggregatet),og skriver innholdet som databasekommentarer på det smale aggregatet dersom disse ikke er definert i yaml-filen.
 
-For hvert aggregat lages `{tabell}_prepub` med prikkede data, `{tabell}_kontroll` med kontrolldata og `{tabell}_meta` med metadata. Databasekjøringer logges i én felles tabell, `ost_logg`.
+For hvert aggregat lages `{tabell}_prepub` som er grunnlaget for statistikkproduktet og statistikkbank-tabellen, `{tabell}_kontroll` med kontrolldata som viser hvordan data har blitt behandlet i prikke-algoritmen og `{tabell}_meta` med metadata tilrettelagt for PX-fil-generering. Databasekjøringer logges i én felles tabell i det aktuelle skjemaet, `ost_logg`.
 
 > [!NOTE]
 > Denne siden er brukerdokumentasjon. Her finner du en [tutorial](tutorial/README.md) for å komme i gang. [README_DEV.md](README_DEV.md) er rettet til utviklere av dette verktøyet.
@@ -64,7 +76,7 @@ statistikkprodukt oppdater
 
 ## Union
 
-Kommer.
+Kommer...
 
 # System dokumentasjon
 ## Kommandoer
@@ -112,26 +124,26 @@ Konfigurasjonsmuligheter:
 Perioder i `--period/-p` og i CSV-/Oracle-data må være år (`2025`), måned
 (`2025M01`–`2025M12`) eller kvartal (`2025K1`–`2025K4`).
 
-Det betyr man kan:
+Man har følgende muligheter i verktøyet:
 - Skrive fra Oracle til Oracle, normal ETL.
-- Skrive fra CSV-filer til CSV-filer, uten Oracle-tilkobling, bra for testing.
-- Skrive fra Oracle til CSV-filer, bra for testing.
+- Skrive fra CSV-filer til CSV-filer, uten Oracle-tilkobling, blant annet for testing.
+- Skrive fra Oracle til CSV-filer, blant annet for testing.
 - Skrive fra CSV-filer til Oracle, for eventuell manuell overstyring.
 
-Som standard skrives alle små aggregater. Enkelte kan utvelges med navn:
+Som standard skrives alle smale aggregater listet i konfigurasjons-filen. Vil man kun kjøre enkelte kan disse utvelges med navn:
 ```shell
 statistikkprodukt last ost_ga_befolkning_mnd_alder ost_ga_befolkning_mnd_kjonn
 ```
 
 > [!WARNING]
-> Legg `*.csv` til din `.gitignore` og heller bruke `git add -f min_fil.csv`, for å unngå å sjekke inn
+> Legg `*.csv` inn i din `.gitignore`-fil og benytt `git add -f min_fil.csv`, for å unngå å sjekke inn
 > csv filer med produksjonsdata ved et uhell.
 
 
 ## Konfigurasjon
 
 ### Hovedkonfigurasjonsfil
-Konfigurasjonen er delt i én felles fil og én YAML-fil per småaggregat. Den felles filen inneholder databasetilkobling, søkemønstre for aggregatfilene og navnene på aggregatene som skal kjøres. Lag ulike filer for ulike miljøer
+Konfigurasjonen er delt i én hoved konfigurasjons-fil og én yaml-fil per smale aggregat. Hoved-filen inneholder databasetilkobling, søkemønstre for aggregatfilene og navnene på aggregatene som skal kjøres. Dvs at man kan lage ulike filer for ulike miljøer, og for ulike grupperinger av smale aggregat.
 
 ```yaml
 version: 1
@@ -148,11 +160,11 @@ connection:
   password: gsm://projects/my_project/secrets/my_secret/versions/latest/password
   timeout: 30
 
-# Søkemønstre for YAML- og SQL-filer, relativt til hovedkonfigurasjonen
+# Søkemønstre for yaml- og SQL-filer, relativt til hovedkonfigurasjonen (hvor eksempel-mappen for smale aggregater heter aggregater)
 filsok:
   - aggregater/**
 
-# Hvilke aggregater som skal kjøres. Navnene må samsvare med YAML-filene i `filsok`.
+# Liste over hvilke aggregater som skal kjøres. Navnene må samsvare med yaml-filene i `filsok`.
 aggregater:
   - ost_ga_befolkning_mnd_alder
   - ost_ga_befolkning_mnd_kjonn
@@ -180,22 +192,23 @@ aggregater:
   - ost_ga_befolkning_mnd_kjonn
 ```
 
-Hver aggregat trenger én `<aggregat>.sql` fil og én `<aggregat>.yml` fil funnet av et mønster i `filsok` konfigurasjon.
+Hvert smale aggregat trenger én `<aggregat>.sql` fil og én `<aggregat>.yml` fil funnet av mønsteret i `filsok` konfigurasjonen.
 
 Mer om lasting av hemmeligheter følger.
 
-## Konfigurasjon per småaggregat
+## Konfigurasjon per smale aggregat
 
-Per småaggregat må det lages:
+Per smale aggregat må det lages:
 - `{aggregatnavn}.yml` eller `{aggregatnavn}.yaml` som konfigurasjon
 - `{aggregatnavn}.sql` som SQL-spørring for å hente data fra OBT-tabellen.
 
-For et eksempel for en SQL fil, se `tutorial`. Spørringen må kunne brukes i en subquery, ikke bruk `WITH`.
+Se `tutorial` for mer informasjon. Spørringen må kunne brukes i en subquery, ikke bruk `WITH` eller annen dbt-spesifikk kode.
 
-Aggregatets YAML-filnavn må være småskrevet og følge formatet
-`ost_<subject-code>_<subject-kort>_<periode>_<fordeling>`. `<periode>` må være `aar`, `mnd`, `kvartal`, `uke` eller `dag`.
-`<fordeling>` er brukerdefinert og består av én
-eller flere identifikatorer adskilt med `_` i alfabetisk rekkefølge.
+Navnestandard smalt aggregat: 
+Små bokstaver.
+Navnestandard: `ost_<subject-code>_<subject-kort>_<periode>_<fordeling>`. 
+Begrensning for valg av periode: `<periode>` må være `aar`, `mnd`, `kvartal`, `uke` eller `dag`.
+Fordeling er variablene i det smale aggregatet. Disse skal settes i alfabetisk rekkefølge og skilles med `_`
 
 Fullstendig eksempel på aggregatkonfigurasjon:
 
@@ -356,6 +369,21 @@ definisjon:
 
     # Variable der all metadata hentes fra referansetabellen og sq default brukes.
     - kolonne: kjonn_flertall_besk
+      # Norsk visningsnavn. Valgfritt: Overstyrer #NAVN fra referansetabellen.
+      # CR
+      navn: Kjønn
+      # Valgfritt: engelsk. Overstyrer #NAVN_EN fra referansetabellen.
+      navn-en: Sex
+      # Norsk beskrivelse. Valgfritt: Overstyrer #INNHOLD fra referansetabellen.
+      # Valgfritt: Overstyrer #INNHOLD fra referansetabellen.
+      innhold: Kjønn
+      # Valgfritt: engelsk. Overstyrer #INNHOLD_EN fra referansetabellen.
+      innhold-en: Sex
+
+      # Valgfritt. Visningsinnstillinger for variablen.
+      statistikkbank:
+        # Velger første 3 verdier; positivt velger første N, negativt siste N, 0 skjuler variabelen etter alfabetisk sortering.
+        sq: 4
 
   # Bestemmer hvordan innkommende perioder erstatter eller supplerer eksisterende data.
   # Valgmuligheter:
@@ -371,9 +399,9 @@ definisjon:
   saerskilt: true
 ```
 
-`referanse-tabell` er OBT-tabellen som er datagrunnlaget og leverer metadata i form av kolonne kommentarer.
+`referanse-tabell` er OBT-tabellen som er datagrunnlaget og leverer metadata i form av kolonne kommentarer fra tags.
 
-Metadata på `periodisering`, `variabler` og `tellepunkter` kommer fra kolonnekommentarer med tags, med mindre man overskriver dem i konfigurasjonsfilen. Tags i kolonnekommentarer er som følger:
+Metadata i det smale aggregatet kommer fra kolonnekommentarer fra det brede aggregatet, for både `periodisering`, `variabler` og `tellepunkter`, med mindre man overskriver dem i konfigurasjonsfilen. Tags i kolonnekommentarer er som følger:
 
 - `#NAVN` for norsk navn
 - `#NAVN_EN` for engelsk navn
@@ -384,15 +412,15 @@ NB: Både periode og variabler må være streng.
 
 ### Statistikkproduktregisteret
 
-Før publisering må du opprette en ny rad i `statistikkprodukt_register.md` og velge en unik `id` mellom 20000 og 21999, uten `NAV`-prefiks.
+Før publisering må utvikler opprette en ny rad i `statistikkprodukt_register.md` og velge en unik `id` mellom 20000 og 21999.
 
 Fra en utsjekket kopi brukes registeret i repository-roten. Ved installasjon følger
 registeret med i pakken. Sett `STATISTIKKPRODUKT_REGISTER_FIL` til en filsti for å
 bruke et annet register i stedet.
 
-Til utvikling kan du bruke `'00000'` til `'09999'` med `--ingen-id-validering`. Oppgi test-ID-er som strenger i YAML for å bevare innledende nuller.
+Til utvikling kan du bruke `'00000'` til `'09999'` med `--ingen-id-validering`. Oppgi test-ID-er som strenger i yaml for å bevare innledende nuller.
 
-Alle aggregater i samme konfigurasjon må ha unik `id`, også ved bruk av test-ID-er.
+Alle smale aggregater i samme konfigurasjon må ha unik `id`, også ved bruk av test-ID-er.
 
 ### Inkrementelle laster
 
@@ -443,7 +471,7 @@ Overskrive alle perioder som finnes i kilden. Perioder som ikke finnes i kilden,
 
 Hemmeligheter kan lastes fra Google Secret Manager (GSM), miljøvariabler eller terminalen (lokal utvikling).
 
-NB at passordet _må_ være en hemmelighetsreferanse, der er ikke mulig å legge inn passord i klartekst.
+NB: passordet _må_ være en hemmelighetsreferanse, det er ikke mulig å legge inn passord i klartekst.
 
 #### GSM
 
@@ -477,20 +505,20 @@ Lag deg en egen fil til lokal utvikling, ikke sjekk den inn i versjonskontroll.
 
 Da leses hemmeligheten fra terminalen.
 
-Vi jobber på å få integrasjon med KNAST sin `dvh` kommandoen for å slippe å taste passord ved hver kjøring.
+Kommer: integrasjon med KNAST sin `dvh` kommando for å slippe å taste passord ved hver kjøring.
 
 ## Databaseskjema
 Uten `--db` vises bare DDL; med `--db` opprettes manglende tabeller etter oppslag i Oracle dictionary. Vanlig `last` oppretter eller endrer ikke tabellstrukturen.
 
 ```sh
-# For alle aggregater i konfigurasjonen
+# For alle smale aggregater i konfigurasjonen
 statistikkprodukt skjema opprett --konfig-fil konfigurasjon.yml --db
 
-# For enkelte aggregater
+# For utvalgte smale aggregater
 statistikkprodukt skjema opprett --konfig-fil konfigurasjon.yml --db ost_2 ost_1
 ```
 
-Tabellene per aggregat:
+Tabellene per smale aggregat:
 ```sql
 create table ost_1_kontroll (
   -- Fra SQL spørringen:
@@ -502,7 +530,7 @@ create table ost_1_kontroll (
   tellepunkt varchar2(128),
   verdi number,
 
-  -- Lagd til:
+  -- Legges til:
   -- primærprikking (små tall) 1/0 for ja/nei
   primary number,
   -- sekundærprikking via gaussian suppression 1/0 for ja/nei
@@ -537,8 +565,6 @@ CR (kolonnemetadata) eller SQ (startvisning). `SCOPE` er foreløpig NULL.
 `VALUE` kan være opptil 4000 byte i UTF-8. Kolonnesuffiksene `__no` og `__en`
 støttes foreløpig ikke. Se [metafelter.md](metafelter.md) for config-feltene.
 
-Eksisterende metadatatabeller med `felt`/`verdi` må fjernes og opprettes på nytt
-via `skjema opprett --db`; vanlig lasting migrerer ikke skjemaet.
 
 Logg tabell:
 
