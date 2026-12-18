@@ -20,6 +20,8 @@ Legg inn følgende brannmurregler på https://data.ansatt.nav.no/user/knast, ved
 - codeload.github.com/navikt/statistikkprodukt-metode/*
 - raw.githubusercontent.com/navikt/statistikkprodukt-metode/*
 
+<br><br>
+
 2. I terminalen i Knast:  
 Autentisere deg for å kunne nedlaste python pakker:
 ```shell
@@ -29,16 +31,22 @@ gcloud auth login
 pypi-auth 
 ```
 
+<br><br>
+
 3. Installer `statistikkprodukt` fra github med uv:  
 ```shell
 # legg til @branch eller @tag for å velge versjon
 uv tool install git+https://github.com/navikt/statistikkprodukt-metode
 ```
 
+<br><br>
+
 4.1 Verktøyet skal nå være tilgjengelig overalt i KNAST. Du kan teste at den fungerer ved å kjøre:  
 ```shell
 statistikkprodukt --help
 ```
+
+<br><br>
 
 4.2 Du kan utforske alle kommandoene som er tilgjengelige ved å kjøre:  
 ```shell
@@ -52,6 +60,8 @@ statistikkprodukt oppdater --help
 statistikkprodukt skjema opprett --help
 ```
 
+<br><br>
+
 5. Installer R-pakkene (algoritmen som kjører prikkemetoden):  
 ```shell
 statistikkprodukt oppdater
@@ -59,17 +69,24 @@ statistikkprodukt oppdater
 
 På spørsmålet "Would you like to create a personal library" skal du svare "Yes", og "Y" på "Do you want to continue". Om dette feiler, sjekk brannmuråpningene, ellers ta kontakt med teamet. Om alt har godt bra, skal de siste få linjene inneholde `R-pakker installert og funksjonstest fullført.`.
 
+<br><br>
 
 6.1 Tilrettelegg konfigurasjons-filen:  
-Følg malen for oppsett av database-konfigurasjon og liste med smale aggregat.
+Følg malen for oppsett av database-konfigurasjon og liste med smale aggregat.  
+
+<br><br>
 
 6.2 Tilrettelegg sql-filen for det smale aggregatet:  
-Følg navnestandarden for smalt aggregat og sett opp en optimalisert SQL-spørring for det smale aggregatet. Dette innebærer å gjennomføre aggregeringer for eks, for å redusere størrelsen på data som sendes inn i verktøyet.
+Følg navnestandarden for smalt aggregat og sett opp en optimalisert SQL-spørring for det smale aggregatet. Dette innebærer å gjennomføre aggregeringer for eks, for å redusere størrelsen på data som sendes inn i verktøyet.  
+
+<br><br>
 
 6.3 Tilrettelegg metadata-yaml-filen for det smale aggregatet:  
-Følg malen for yaml-filen og fyll inn feltene som er påkrevd, og avgjør om du vil fylle ut de som er valgfrie. De valgfri kan evt kommenteres bort.
+Følg malen for yaml-filen og fyll inn feltene som er påkrevd, og avgjør om du vil fylle ut de som er valgfrie. De valgfri kan evt kommenteres bort.  
 
-7. Valider filene fra punkt 6:
+<br><br>
+
+7. Valider filene fra punkt 6:  
 Kjør en sjekk for å få tilbakemelding på om noe er feil i oppsettet.
 
 ```sh
@@ -79,6 +96,8 @@ statistikkprodukt konfig sjekk --konfig-fil konfigurasjon.yml
 statistikkprodukt konfig sjekk --konfig-fil konfigurasjon.yml --ingen-id-validering
 ```
 
+<br><br>
+
 8. Opprett tabeller i databasen (hvis csv ikke benyttes):    
 Opprett logg, resultat- og metadatatabellene (se [Databaseskjema](#databaseskjema) for detaljer).
 
@@ -87,7 +106,10 @@ cd Statistikkprodukt/tutorial
 statistikkprodukt skjema opprett --konfig-fil konfigurasjon.yml --ingen-id-validering --db
 ```
 
-9. Kjør opp smalt aggregat (last) fra databasen til databasen:  
+<br><br>
+
+9. Kjør opp smalt aggregat (last) fra databasen til databasen:
+   
 ```shell
 statistikkprodukt last --konfig-fil konfigurasjon.yml --ingen-id-validering
 ```
@@ -97,16 +119,19 @@ statistikkprodukt last --konfig-fil konfigurasjon.yml --ingen-id-validering
 statistikkprodukt last --konfig-fil konfigurasjon.yml --ingen-id-validering --maal=csv
 ```
 
-CSV filene i `data_ut` overskrives. Du kan slette dem for å verifisere at data kommer inn det.
+CSV filene i `data_ut` overskrives. Du kan slette dem for å verifisere at data kommer inn det.  
 
-
+<br><br>
 
 10. Sjekk resultatene i Oracle:  
 Tabellene som opprettes vil ha prefiks "ost_" og suffiks "_prepub", "_meta", "_kontroll". Tabellen "ost_logg" vil lages første gangen smale aggregater opprettes i databasen, og hver kjøring vil logges her.
+
 ```sql
 select * from ost_ga_befolkning_mnd_alder_kontroll;
 -- ... og andre ost tabeller
 ```
+
+<br><br>
 
 # Eksempel IKKE FERDIG
 
