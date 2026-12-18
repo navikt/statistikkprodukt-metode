@@ -4,13 +4,13 @@ Denne siden beskriver hvordan du tar i bruk `statistikkprodukt`-verktøyet for �
 
 Forbehold: 
 
-Tutorialen baseres på kjøring i KNAST,
-Oracle database med eierskjema tilgang.
-Verktøyet kan benyttes med kun csv-filer, men for full utnyttelse må man kunne lese/skrive til Oracle.
+- Tutorialen baseres på kjøring i KNAST,
+- Oracle database med eierskjema tilgang.
+- Verktøyet kan benyttes med kun csv-filer, men for full utnyttelse må man kunne lese/skrive til Oracle.
 
-# Oppsett
+## Oppsett
 
-1. Åpne brannmur for utvalgte adresser i Knast:
+1. Åpne brannmur for utvalgte adresser i Knast:  
 Legg inn følgende brannmurregler på https://data.ansatt.nav.no/user/knast, ved å klikke på "Internett" og så "Legg til" ved "Tidsbegrensede åpninger". Velg "Koderepository" som type og 4 timer som varighet.
 
 - packagemanager.posit.co/*
